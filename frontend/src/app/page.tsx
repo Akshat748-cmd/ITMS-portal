@@ -90,7 +90,7 @@ export default function CommandCentre() {
 
       {/* Clean Hero Map + Optional Slide-in Drawer */}
       <div className="flex flex-col gap-4 lg:flex-row">
-        <div className="glass relative h-[320px] sm:h-[430px] flex-1 overflow-hidden rounded-2xl p-1.5">
+        <div className="glass relative h-[320px] w-full shrink-0 overflow-hidden rounded-2xl p-1.5 sm:h-[430px] lg:w-auto lg:flex-1">
           <div className="relative h-full w-full overflow-hidden rounded-[14px]">
             <FleetMap
               buses={buses}

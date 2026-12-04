@@ -249,9 +249,9 @@ export default function Ticketing() {
               <div className="space-y-3.5">
                 {rev?.routes.slice(0, 5).map((r, i) => (
                   <div key={r.route}>
-                    <div className="flex justify-between text-[13px]">
-                      <span className="font-semibold text-slate-800">{r.route} <span className="font-normal text-slate-500">· {r.name}</span></span>
-                      <span className="font-semibold tabular text-slate-900">{inr(r.revenue)}</span>
+                    <div className="flex items-baseline justify-between gap-3 text-[13px]">
+                      <span className="min-w-0 truncate font-semibold text-slate-800">{r.route} <span className="font-normal text-slate-500">· {r.name}</span></span>
+                      <span className="shrink-0 whitespace-nowrap font-semibold tabular text-slate-900">{inr(r.revenue)}</span>
                     </div>
                     <div className="mt-1.5 h-2 rounded-full bg-slate-100">
                       <div className={clsx("h-2 rounded-full", ROUTE_BAR_COLORS[i % ROUTE_BAR_COLORS.length])}

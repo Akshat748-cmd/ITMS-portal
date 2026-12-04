@@ -72,7 +72,7 @@ export default function India() {
                   <span className="h-2.5 w-2.5 rounded-full" style={{ background: s.color }} />{s.label}
                 </span>
               ))}
-              <span className="text-slate-400">· click a state to open its control room</span>
+              <span className="hidden text-slate-400 sm:inline">· click a state to open its control room</span>
             </div>
           </div>
         </div>
