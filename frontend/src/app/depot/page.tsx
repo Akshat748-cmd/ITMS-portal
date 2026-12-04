@@ -57,11 +57,11 @@ export default function DepotPage() {
         title="Ready for the road."
         sub="Keep buses fit, crew organised and resources accounted for—fed live by tracking, ticketing and camera data."
         right={
-          <div className="flex flex-wrap items-center gap-2.5">
-            <select aria-label="Depot" value={code} onChange={(e) => setCode(e.target.value)} className={field}>
+          <div className="flex w-full flex-col items-stretch gap-2.5 sm:w-auto sm:flex-row sm:items-center">
+            <select aria-label="Depot" value={code} onChange={(e) => setCode(e.target.value)} className={clsx(field, "w-full min-w-0 sm:w-auto")}>
               {depots?.map((x) => <option key={x.code} value={x.code}>{x.name} ({x.buses} buses)</option>)}
             </select>
-            <Btn tone="primary" onClick={() => { setShowNew((v) => !v); setTab("Maintenance"); }}>
+            <Btn tone="primary" onClick={() => { setShowNew((v) => !v); setTab("Maintenance"); }} className="w-full sm:w-auto">
               {showNew ? <X size={15} /> : <Plus size={15} />}
               {showNew ? "Close form" : "New job card"}
             </Btn>
@@ -69,7 +69,7 @@ export default function DepotPage() {
         }
       />
 
-      <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3 md:grid-cols-4 sm:gap-4">
         <Stat label="Service-ready" tone="ok" value={d ? `${d.availability}%` : "—"} sub={d ? `${d.in_service} in service · ${d.in_depot} in depot` : ""} />
         <Stat label="Open job cards" tone={openJobs > 0 ? "warn" : "ok"} value={d ? openJobs : "—"} sub="Tracked to completion" />
         <Stat label="Crew members" value={d ? d.crew.length : "—"} sub="Drivers & conductors rostered" />
@@ -78,23 +78,23 @@ export default function DepotPage() {
 
       {showNew && (
         <Card title="Create maintenance job card" className="slide-in">
-          <form onSubmit={addJob} className="flex flex-wrap items-end gap-3">
-            <label className="text-[12px] font-medium text-slate-500">Bus
-              <select required value={jc.bus_id} onChange={(e) => setJc({ ...jc, bus_id: e.target.value })} className={clsx(field, "mt-1 block")}>
+          <form onSubmit={addJob} className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-end">
+            <label className="w-full text-[12px] font-medium text-slate-500 sm:w-auto">Bus
+              <select required value={jc.bus_id} onChange={(e) => setJc({ ...jc, bus_id: e.target.value })} className={clsx(field, "mt-1 block w-full sm:w-auto")}>
                 <option value="">Select…</option>
                 {d?.dispatch.map((x) => <option key={x.bus} value={x.bus}>{x.bus} · {x.reg}</option>)}
               </select>
             </label>
-            <label className="min-w-64 flex-1 text-[12px] font-medium text-slate-500">Issue description
+            <label className="w-full text-[12px] font-medium text-slate-500 sm:min-w-64 sm:flex-1">Issue description
               <input required value={jc.issue} onChange={(e) => setJc({ ...jc, issue: e.target.value })}
                 placeholder="e.g. Brake pad wear, rear door sensor" className={clsx(field, "mt-1 block w-full")} />
             </label>
-            <label className="text-[12px] font-medium text-slate-500">Priority
-              <select value={jc.priority} onChange={(e) => setJc({ ...jc, priority: e.target.value })} className={clsx(field, "mt-1 block")}>
+            <label className="w-full text-[12px] font-medium text-slate-500 sm:w-auto">Priority
+              <select value={jc.priority} onChange={(e) => setJc({ ...jc, priority: e.target.value })} className={clsx(field, "mt-1 block w-full sm:w-auto")}>
                 <option>High</option><option>Medium</option><option>Low</option>
               </select>
             </label>
-            <Btn type="submit" tone="primary"><Plus size={15} /> Save job card</Btn>
+            <Btn type="submit" tone="primary" className="w-full sm:w-auto"><Plus size={15} /> Save job card</Btn>
           </form>
         </Card>
       )}
@@ -104,7 +104,7 @@ export default function DepotPage() {
         subtitle={d ? `${d.name} · ${num(d.km_operated)} / ${num(d.km_scheduled)} km · MDBF ${num(d.mdbf)} km` : "Loading depot…"}
         pad={false}
       >
-        <div className="flex gap-1 border-b border-slate-900/[0.06] px-5" role="tablist">
+        <div className="flex gap-1 overflow-x-auto whitespace-nowrap border-b border-slate-900/[0.06] px-4 sm:px-5" role="tablist">
           {TABS.map((t) => (
             <button key={t} role="tab" aria-selected={tab === t} onClick={() => setTab(t)}
               className={clsx("min-h-11 cursor-pointer border-b-2 px-3 text-[13px] font-medium transition-colors",

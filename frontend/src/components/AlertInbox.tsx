@@ -70,16 +70,16 @@ export default function AlertInbox({ alerts, onBus, onChanged, compact }: {
           return (
             <li key={a.id} className={clsx("slide-in transition-colors", a.severity === "critical" && a.status === "new" && "bg-rose-50/70")}>
               <button onClick={() => { setOpen(isOpen ? null : a.id); setNote(""); }} aria-expanded={isOpen}
-                className="flex w-full cursor-pointer items-center gap-3.5 px-5 py-3.5 text-left hover:bg-slate-900/[0.02]">
+                className="flex w-full cursor-pointer items-center gap-3 px-4 py-3 text-left hover:bg-slate-900/[0.02] sm:gap-3.5 sm:px-5 sm:py-3.5">
                 <span className={clsx("grid h-9 w-9 shrink-0 place-items-center rounded-xl", a.severity === "critical" && a.status === "new" && "pulse-red")}
                   style={{ background: SEV_COLOR[a.severity] + "18", color: SEV_COLOR[a.severity] }}>
                   <Icon size={16} />
                 </span>
                 <span className="min-w-0 flex-1">
-                  <span className="block truncate text-[13.5px] font-semibold text-slate-900">{a.title}</span>
-                  <span className="block truncate text-[12px] text-slate-500">{a.reg} · {a.bus_id} · {a.detail}</span>
+                  <span className="block truncate text-[13px] sm:text-[13.5px] font-semibold text-slate-900">{a.title}</span>
+                  <span className="block truncate text-[11.5px] sm:text-[12px] text-slate-500">{a.reg} · {a.bus_id} · {a.detail}</span>
                 </span>
-                <span className="flex shrink-0 items-center gap-2.5">
+                <span className="flex shrink-0 items-center gap-2 sm:gap-2.5">
                   {!compact && <SevBadge sev={a.severity} />}
                   <span className="hidden text-right sm:block">
                     <span className="block text-[11px] font-medium capitalize text-slate-700">{a.status}</span>
@@ -89,7 +89,7 @@ export default function AlertInbox({ alerts, onBus, onChanged, compact }: {
                 </span>
               </button>
               {isOpen && (
-                <div className="space-y-3 bg-slate-50/70 px-5 pb-4 pt-3 pl-16 border-t border-slate-900/[0.04]">
+                <div className="space-y-3 border-t border-slate-900/[0.04] bg-slate-50/70 px-4 pb-4 pt-3 sm:px-5 sm:pl-16">
                   <div className="flex flex-wrap items-center gap-2">
                     {onBus && <Btn onClick={() => onBus(a.bus_id, a.lat, a.lng)}><Bus size={14} /> Locate bus</Btn>}
                     {onBus && a.has_clip && <Btn onClick={() => onBus(a.bus_id, a.lat, a.lng)}><Video size={14} /> Live video</Btn>}

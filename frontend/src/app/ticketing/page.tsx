@@ -92,7 +92,7 @@ function Etim({ onIssued }: { onIssued: (t: Ticket) => void }) {
         </div>
         <div>
           <div className="mb-1.5 text-[12px] font-medium text-slate-500">Payment mode</div>
-          <div className="grid grid-cols-5 gap-1.5">
+          <div className="grid grid-cols-3 gap-1.5 sm:grid-cols-5">
             {["Cash", "UPI", "NCMC", "Pass", "App QR"].map((m) => (
               <button key={m} onClick={() => setMode(m)} aria-pressed={mode === m}
                 className={clsx("min-h-10 cursor-pointer rounded-xl border text-[11.5px] font-medium transition-all",
@@ -144,14 +144,14 @@ export default function Ticketing() {
         title="Every fare, accounted for."
         sub="A shared record of ticket sales, payment modes, APC leakage checks, and daily cash/bank settlement."
         right={
-          <div className="glass-soft flex rounded-xl p-1">
+          <div className="glass-soft flex w-full flex-wrap gap-1 rounded-xl p-1 sm:w-auto">
             {([
-              ["ledger", "Reconciliation & ledger"],
+              ["ledger", "Reconciliation"],
               ["analytics", "Analytics & EPKM"],
               ["conductor", "Conductor ETIM"],
             ] as const).map(([k, label]) => (
               <button key={k} onClick={() => setTab(k)}
-                className={clsx("cursor-pointer rounded-lg px-3 py-1.5 text-[12.5px] font-medium transition-colors",
+                className={clsx("flex-1 cursor-pointer rounded-lg px-2.5 py-1.5 text-center text-[11.5px] font-medium whitespace-nowrap transition-colors sm:flex-initial sm:px-3 sm:text-[12.5px]",
                   tab === k ? "bg-white text-slate-900 shadow-2xs" : "text-slate-500 hover:text-slate-800")}>
                 {label}
               </button>
@@ -160,7 +160,7 @@ export default function Ticketing() {
         }
       />
 
-      <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3 md:grid-cols-4 sm:gap-4">
         <Stat label="Recorded paid value" value={rev ? inr(rev.total) : "—"} sub="All routes today" />
         <Stat label="Cash collected" value={rev ? inr(cashAmt) : "—"} sub="Expected conductor remittance" />
         <Stat label="Digital payments" tone="info" value={rev ? inr(digital) : "—"} sub="UPI · NCMC · App QR · Pass" />
@@ -263,7 +263,7 @@ export default function Ticketing() {
             </Card>
 
             <Card title="Payment mix" subtitle="Share by Cash, UPI, NCMC, Pass & App QR">
-              <div className="flex items-center gap-6">
+              <div className="flex flex-col items-center gap-4 sm:flex-row sm:gap-6">
                 <div className="h-40 w-40 shrink-0">
                   <ResponsiveContainer>
                     <PieChart>
@@ -274,7 +274,7 @@ export default function Ticketing() {
                     </PieChart>
                   </ResponsiveContainer>
                 </div>
-                <ul className="min-w-0 flex-1 space-y-2 text-[13px]">
+                <ul className="w-full min-w-0 flex-1 space-y-2 text-[13px]">
                   {(rev?.modes ?? []).map((m) => (
                     <li key={m.mode} className="flex items-center gap-2.5 rounded-xl bg-slate-50/80 px-3 py-1.5">
                       <span className="h-2.5 w-2.5 rounded-full" style={{ background: MODE_COLOR[m.mode] }} />

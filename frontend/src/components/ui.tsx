@@ -8,15 +8,15 @@ export function Card({ title, subtitle, action, children, className, pad = true 
   return (
     <section className={clsx("glass rounded-2xl min-w-0", className)}>
       {title && (
-        <header className="flex items-start justify-between gap-3 border-b border-slate-900/[0.06] px-5 py-4">
+        <header className="flex flex-wrap items-start justify-between gap-2 border-b border-slate-900/[0.06] px-4 py-3.5 sm:px-5 sm:py-4">
           <div className="min-w-0">
-            <h2 className="text-[15px] font-semibold tracking-tight text-slate-900">{title}</h2>
+            <h2 className="text-[14.5px] sm:text-[15px] font-semibold tracking-tight text-slate-900">{title}</h2>
             {subtitle && <p className="mt-0.5 text-[12px] text-slate-500">{subtitle}</p>}
           </div>
           {action}
         </header>
       )}
-      <div className={clsx(pad && "p-5")}>{children}</div>
+      <div className={clsx(pad && "p-4 sm:p-5")}>{children}</div>
     </section>
   );
 }
@@ -31,16 +31,16 @@ export function Stat({ label, value, sub, tone, icon }: {
     info: "text-sky-600",
   }[tone ?? "info"];
   return (
-    <div className="glass rounded-2xl px-5 py-4 min-w-0 transition-transform duration-200 hover:-translate-y-0.5">
-      <div className="flex items-center gap-1.5 text-[12px] font-medium text-slate-500">
+    <div className="glass rounded-2xl px-4 py-3.5 sm:px-5 sm:py-4 min-w-0 transition-transform duration-200 hover:-translate-y-0.5">
+      <div className="flex items-center gap-1.5 text-[11.5px] sm:text-[12px] font-medium text-slate-500">
         {icon && <span className={clsx(tone ? color : "text-slate-400")}>{icon}</span>}
         <span className="truncate">{label}</span>
       </div>
-      <div className={clsx("mt-1.5 whitespace-nowrap text-[26px] font-semibold tracking-tight tabular leading-tight",
+      <div className={clsx("mt-1.5 whitespace-nowrap text-[22px] sm:text-[26px] font-semibold tracking-tight tabular leading-tight",
         tone === "bad" ? "text-rose-600" : "text-slate-900")}>
         {value}
       </div>
-      {sub && <div className="mt-1 text-[11.5px] text-slate-400 truncate">{sub}</div>}
+      {sub && <div className="mt-1 text-[11px] sm:text-[11.5px] text-slate-400 truncate">{sub}</div>}
     </div>
   );
 }
@@ -59,7 +59,7 @@ export function AdhBadge({ adh }: { adh: string }) {
     depot: "bg-slate-100 text-slate-500 border-slate-200/80",
   };
   return (
-    <span className={clsx("inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[11.5px] font-medium whitespace-nowrap",
+    <span className={clsx("inline-flex items-center gap-1.5 rounded-full border px-2.5 py-0.5 text-[11px] sm:text-[11.5px] font-medium whitespace-nowrap",
       toneMap[adh] ?? "bg-slate-100 text-slate-600 border-slate-200")}>
       <Dot color={ADH_COLOR[adh] ?? "#64748b"} />
       {ADH_LABEL[adh] ?? adh}
@@ -81,7 +81,7 @@ export function SevBadge({ sev }: { sev: string }) {
     low: "Info",
   };
   return (
-    <span className={clsx("rounded-full border px-2 py-0.5 text-[11px] font-semibold",
+    <span className={clsx("rounded-full border px-2 py-0.5 text-[10.5px] sm:text-[11px] font-semibold",
       toneMap[sev] ?? "bg-slate-100 text-slate-600 border-slate-200")}
       style={toneMap[sev] ? undefined : { color: SEV_COLOR[sev] }}>
       {labelMap[sev] ?? sev}
@@ -102,7 +102,7 @@ export function Pill({ children, tone = "mute" }: {
     brand: "bg-blue-50 text-blue-700 border-blue-200/70",
   };
   return (
-    <span className={clsx("inline-flex items-center rounded-full border px-2.5 py-0.5 text-[11.5px] font-medium whitespace-nowrap", map[tone])}>
+    <span className={clsx("inline-flex items-center rounded-full border px-2.5 py-0.5 text-[11px] sm:text-[11.5px] font-medium whitespace-nowrap", map[tone])}>
       {children}
     </span>
   );
@@ -135,17 +135,17 @@ export function PageHead({ eyebrow, title, sub, right }: {
   eyebrow?: string; title: string; sub?: string; right?: React.ReactNode;
 }) {
   return (
-    <div className="flex flex-wrap items-end justify-between gap-4">
-      <div>
+    <div className="flex flex-wrap items-end justify-between gap-3 sm:gap-4">
+      <div className="min-w-0">
         {eyebrow && (
-          <div className="mb-1 text-[11px] font-semibold uppercase tracking-[0.09em] text-slate-400">
+          <div className="mb-1 text-[10.5px] sm:text-[11px] font-semibold uppercase tracking-[0.09em] text-slate-400">
             {eyebrow}
           </div>
         )}
-        <h1 className="text-[28px] sm:text-[32px] font-bold tracking-tight text-slate-900 leading-[1.15]">{title}</h1>
-        {sub && <p className="mt-1.5 text-[13.5px] text-slate-500 max-w-2xl">{sub}</p>}
+        <h1 className="text-[24px] sm:text-[32px] font-bold tracking-tight text-slate-900 leading-[1.15]">{title}</h1>
+        {sub && <p className="mt-1.5 text-[13px] sm:text-[13.5px] text-slate-500 max-w-2xl">{sub}</p>}
       </div>
-      {right}
+      {right && <div className="w-full sm:w-auto">{right}</div>}
     </div>
   );
 }
@@ -155,7 +155,7 @@ export function Notice({ icon, children, tone = "info" }: {
 }) {
   return (
     <div className={clsx(
-      "glass-soft flex items-center gap-2.5 rounded-xl px-4 py-2.5 text-[12.5px]",
+      "glass-soft flex items-start sm:items-center gap-2.5 rounded-xl px-3.5 py-2.5 text-[12px] sm:text-[12.5px]",
       tone === "warn" ? "text-amber-800 border-amber-200/70 bg-amber-50/60" : "text-slate-500",
     )}>
       {icon}
@@ -168,5 +168,5 @@ export function Empty({ children }: { children: React.ReactNode }) {
   return <div className="py-10 text-center text-[13px] text-slate-400">{children}</div>;
 }
 
-export const th = "px-4 py-2.5 text-left text-[11px] font-semibold uppercase tracking-wider text-slate-400 whitespace-nowrap";
-export const td = "px-4 py-3 text-[13px] text-slate-600 whitespace-nowrap";
+export const th = "px-3 py-2.5 sm:px-4 text-left text-[10.5px] sm:text-[11px] font-semibold uppercase tracking-wider text-slate-400 whitespace-nowrap";
+export const td = "px-3 py-2.5 sm:px-4 sm:py-3 text-[12.5px] sm:text-[13px] text-slate-600 whitespace-nowrap";

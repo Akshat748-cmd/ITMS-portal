@@ -44,15 +44,15 @@ export default function India() {
         sub="Maharashtra goes live first, then the same platform scales state by state across one cloud, one data model, and one control-room workflow."
       />
 
-      <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3 md:grid-cols-4 sm:gap-4">
         <Stat label="States on platform" value={regions.length} sub={`${regions.filter((r) => r.status === "live").length} live · ${regions.filter((r) => r.status === "pilot").length} pilot`} />
         <Stat label="Buses tracked" value={num(totals.buses)} sub={`${num(totals.live)} in service · ${totals.depots} depots`} />
         <Stat label="Revenue today (all India)" tone="ok" value={inr(totals.rev)} sub="Unified AFCS ledger" />
         <Stat label="Open incidents" tone={totals.alerts > 0 ? "warn" : "ok"} value={totals.alerts} sub="Across all states" />
       </div>
 
-      <div className="grid gap-5 lg:grid-cols-[1.3fr_1fr]">
-        <div className="glass relative h-[480px] overflow-hidden rounded-2xl p-1.5">
+      <div className="grid gap-4 lg:grid-cols-[1.3fr_1fr] lg:gap-5">
+        <div className="glass relative h-[320px] sm:h-[460px] overflow-hidden rounded-2xl p-1.5">
           <div className="relative h-full w-full overflow-hidden rounded-[14px]">
             <FleetMap
               buses={buses ?? []}
@@ -66,7 +66,7 @@ export default function India() {
               onMarker={open}
               onSelect={() => {}}
             />
-            <div className="glass absolute left-3 top-3 flex flex-wrap items-center gap-3 rounded-xl px-3.5 py-2 text-[12px] text-slate-700">
+            <div className="glass absolute left-2.5 top-2.5 sm:left-3 sm:top-3 flex max-w-[calc(100%-60px)] flex-wrap items-center gap-x-3 gap-y-1 rounded-xl px-3 py-1.5 sm:px-3.5 sm:py-2 text-[11px] sm:text-[12px] text-slate-700">
               {Object.values(STATUS).map((s) => (
                 <span key={s.label} className="flex items-center gap-1.5 font-medium">
                   <span className="h-2.5 w-2.5 rounded-full" style={{ background: s.color }} />{s.label}

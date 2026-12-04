@@ -72,13 +72,13 @@ export default function SafetyPage() {
         title="Clarity when it matters."
         sub="Prioritise incidents. Record decisions. Close the loop. Only alerts and 12-second clips travel over 4G."
         right={
-          <Btn onClick={simulateEvent}>
+          <Btn onClick={simulateEvent} className="w-full sm:w-auto">
             <Sparkles size={14} className="text-blue-600" /> Simulate event
           </Btn>
         }
       />
 
-      <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3 md:grid-cols-4 sm:gap-4">
         <Stat label="Critical" tone="bad" value={kpis?.critical_open ?? 0} sub="Immediate operator attention" />
         <Stat label="Open incidents" value={kpis?.open_alerts ?? 0} sub="Awaiting resolution" />
         <Stat label="AI events today" value={total} sub="Edge NVR & DMS detections" />

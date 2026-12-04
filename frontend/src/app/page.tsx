@@ -49,7 +49,7 @@ export default function CommandCentre() {
         right={
           <Link
             href="/fleet"
-            className="inline-flex min-h-10 items-center gap-2 rounded-xl bg-blue-600 px-4 text-[13px] font-medium text-white shadow-sm shadow-blue-600/20 transition-colors hover:bg-blue-700"
+            className="inline-flex min-h-10 w-full items-center justify-center gap-2 rounded-xl bg-blue-600 px-4 text-[13px] font-medium text-white shadow-sm shadow-blue-600/20 transition-colors hover:bg-blue-700 sm:w-auto"
           >
             Open live fleet <ArrowRight size={15} />
           </Link>
@@ -69,7 +69,7 @@ export default function CommandCentre() {
       )}
 
       {/* 3 Clean Primary KPIs */}
-      <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3 sm:gap-4">
         <Stat
           label="Buses on the move"
           value={kpis ? <>{num(kpis.in_service)}<span className="text-[16px] font-normal text-slate-400">/{num(kpis.buses)}</span></> : "—"}
@@ -90,7 +90,7 @@ export default function CommandCentre() {
 
       {/* Clean Hero Map + Optional Slide-in Drawer */}
       <div className="flex flex-col gap-4 lg:flex-row">
-        <div className="glass relative h-[430px] flex-1 overflow-hidden rounded-2xl p-1.5">
+        <div className="glass relative h-[320px] sm:h-[430px] flex-1 overflow-hidden rounded-2xl p-1.5">
           <div className="relative h-full w-full overflow-hidden rounded-[14px]">
             <FleetMap
               buses={buses}
@@ -104,27 +104,29 @@ export default function CommandCentre() {
               focus={focus}
               className="absolute inset-0"
             />
-            <div className="glass absolute left-3 top-3 flex items-center gap-2 rounded-xl px-3 py-2 text-[12px]">
-              <span className="h-2 w-2 rounded-full bg-emerald-500" />
-              <div>
+            <div className="glass absolute left-2.5 top-2.5 sm:left-3 sm:top-3 flex max-w-[calc(100%-60px)] items-center gap-2 rounded-xl px-2.5 py-1.5 sm:px-3 sm:py-2 text-[11.5px] sm:text-[12px]">
+              <span className="h-2 w-2 shrink-0 rounded-full bg-emerald-500" />
+              <div className="min-w-0">
                 <div className="font-semibold text-slate-800 leading-tight">Fleet overview</div>
-                <div className="text-[11px] text-slate-500">{buses.length} live vehicles · click any bus to inspect</div>
+                <div className="truncate text-[10.5px] sm:text-[11px] text-slate-500">{buses.length} live vehicles · tap any bus</div>
               </div>
             </div>
-            <div className="glass absolute bottom-3 left-3 flex items-center gap-2.5 rounded-xl px-3.5 py-2 text-[12px]">
-              <span className="grid h-7 w-7 place-items-center rounded-lg bg-blue-50 text-blue-600"><Waypoints size={15} /></span>
-              <div>
-                <div className="font-semibold text-slate-800 leading-tight">{kpis?.routes ?? "—"} routes. One connected fleet.</div>
-                <div className="text-[11px] text-slate-500">Live operations across {regionName}</div>
+            <div className="glass absolute bottom-2.5 left-2.5 sm:bottom-3 sm:left-3 flex max-w-[calc(100%-24px)] sm:max-w-md items-center gap-2.5 rounded-xl px-3 py-1.5 sm:px-3.5 sm:py-2 text-[11.5px] sm:text-[12px]">
+              <span className="grid h-7 w-7 shrink-0 place-items-center rounded-lg bg-blue-50 text-blue-600"><Waypoints size={15} /></span>
+              <div className="min-w-0">
+                <div className="truncate font-semibold text-slate-800 leading-tight">{kpis?.routes ?? "—"} routes. One connected fleet.</div>
+                <div className="truncate text-[10.5px] sm:text-[11px] text-slate-500">Live operations across {regionName}</div>
               </div>
             </div>
           </div>
         </div>
 
         {selected && (
-          <aside className="glass flex h-[430px] w-full flex-col overflow-hidden rounded-2xl lg:w-[390px]">
-            <BusDrawer id={selected} onClose={() => setSelected(null)} />
-          </aside>
+          <div className="fixed inset-0 z-50 flex items-end bg-slate-900/25 backdrop-blur-xs lg:static lg:inset-auto lg:z-auto lg:block lg:bg-transparent lg:backdrop-blur-none">
+            <aside className="glass flex h-[85vh] w-full flex-col overflow-hidden rounded-t-2xl shadow-2xl lg:h-[430px] lg:w-[390px] lg:rounded-2xl lg:shadow-none">
+              <BusDrawer id={selected} onClose={() => setSelected(null)} />
+            </aside>
+          </div>
         )}
       </div>
 

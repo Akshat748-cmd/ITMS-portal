@@ -75,16 +75,16 @@ export default function Fleet() {
         title="Every bus, in view."
         sub="Follow journeys, understand delays, and keep operations moving across every AIS-140 tracked vehicle."
         right={
-          <Btn onClick={() => setPaused((p) => !p)}>
+          <Btn onClick={() => setPaused((p) => !p)} className="w-full sm:w-auto">
             {paused ? <Play size={14} /> : <Pause size={14} />}
             {paused ? "Resume GPS" : "Pause GPS"}
           </Btn>
         }
       />
 
-      <div className="grid gap-5 lg:grid-cols-[310px_1fr]">
-        {/* Left Glass Vehicle Selector List */}
-        <aside className="glass flex h-[640px] flex-col overflow-hidden rounded-2xl">
+      <div className="grid gap-4 lg:grid-cols-[310px_1fr] lg:gap-5">
+        {/* Left Glass Vehicle Selector List (ordered below map/active card on mobile) */}
+        <aside className="glass order-2 flex h-[340px] sm:h-[400px] lg:order-1 lg:h-[640px] flex-col overflow-hidden rounded-2xl">
           <div className="space-y-3 border-b border-slate-900/[0.06] p-3.5">
             <label className="relative block">
               <Search size={14} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
@@ -146,8 +146,8 @@ export default function Fleet() {
         </aside>
 
         {/* Right Map + Selected Vehicle Card */}
-        <div className="min-w-0 space-y-4">
-          <div className="glass relative h-[350px] overflow-hidden rounded-2xl p-1.5">
+        <div className="order-1 min-w-0 space-y-4 lg:order-2">
+          <div className="glass relative h-[260px] sm:h-[350px] overflow-hidden rounded-2xl p-1.5">
             <div className="relative h-full w-full overflow-hidden rounded-[14px]">
               <FleetMap
                 buses={liveBuses}
@@ -215,7 +215,7 @@ export default function Fleet() {
                 <Btn tone="primary" onClick={() => setDrawerOpen(true)}><Video size={14} /> Cameras &amp; diagnostics</Btn>
                 <Btn onClick={() => triggerEvent("fatigue")}><ShieldAlert size={14} /> Simulate fatigue</Btn>
                 <Btn tone="danger" onClick={() => triggerEvent("panic")}><Siren size={14} /> Simulate panic</Btn>
-                <span className={clsx("ml-auto text-[12px] font-medium", activeBus.devices_ok ? "text-emerald-600" : "text-rose-600")}>
+                <span className={clsx("w-full pt-1 text-[12px] font-medium sm:ml-auto sm:w-auto sm:pt-0", activeBus.devices_ok ? "text-emerald-600" : "text-rose-600")}>
                   Onboard hardware: {activeBus.devices_ok ? "All OK" : "Fault detected"}
                 </span>
               </div>
@@ -250,8 +250,8 @@ export default function Fleet() {
       </Card>
 
       {drawerOpen && sel && (
-        <div className="fixed inset-0 z-50 flex justify-end bg-slate-900/20 backdrop-blur-xs">
-          <div className="glass h-full w-full max-w-[420px] rounded-l-2xl shadow-2xl">
+        <div className="fixed inset-0 z-50 flex items-end justify-end bg-slate-900/25 backdrop-blur-xs sm:items-stretch">
+          <div className="glass h-[88vh] w-full rounded-t-2xl shadow-2xl sm:h-full sm:max-w-[420px] sm:rounded-l-2xl sm:rounded-tr-none">
             <BusDrawer id={sel} onClose={() => setDrawerOpen(false)} />
           </div>
         </div>

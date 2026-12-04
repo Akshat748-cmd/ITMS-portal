@@ -85,7 +85,7 @@ export default function Passenger() {
       {/* Centered Apple-style Hero */}
       <div className="text-center">
         <div className="text-[11px] font-semibold uppercase tracking-[0.12em] text-slate-400">Your city. Your journey.</div>
-        <h1 className="mt-2 text-[34px] sm:text-[42px] font-bold tracking-tight text-slate-900 leading-[1.1]">
+        <h1 className="mt-2 text-[28px] sm:text-[42px] font-bold tracking-tight text-slate-900 leading-[1.1]">
           Where are we<br />heading today?
         </h1>
         <p className="mt-2.5 text-[14px] text-slate-500">
@@ -225,7 +225,7 @@ export default function Passenger() {
               <span>{stop?.name.toUpperCase()}</span>
               <span>{clockText}</span>
             </div>
-            <div className="grid grid-cols-[70px_1fr_56px] gap-y-1.5 text-[14px]">
+            <div className="grid grid-cols-[56px_1fr_44px] sm:grid-cols-[70px_1fr_56px] gap-y-1.5 text-[12.5px] sm:text-[14px]">
               <span className="text-[10.5px] text-amber-600">ROUTE</span>
               <span className="text-[10.5px] text-amber-600">DESTINATION</span>
               <span className="text-right text-[10.5px] text-amber-600">MIN</span>
