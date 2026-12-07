@@ -1,8 +1,18 @@
 export const API = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
 export const WS = API.replace(/^http/, "ws");
 
+export function demoRole(): RoleId {
+  if (typeof window === "undefined") return "commuter";
+  if (localStorage.getItem("itms-signed-out") === "true") return "commuter";
+  const role = localStorage.getItem("itms-role") ?? "operator";
+  return role === "operator" || role === "depot" || role === "planner" || role === "commuter" ? role : "commuter";
+}
+export function exportUrl(path: string, role: RoleId) {
+  return `${API}${path}${path.includes("?") ? "&" : "?"}demo_role=${encodeURIComponent(role)}`;
+}
+
 export async function get<T>(path: string, signal?: AbortSignal): Promise<T> {
-  const r = await fetch(`${API}${path}`, { cache: "no-store", signal });
+  const r = await fetch(`${API}${path}`, { cache: "no-store", signal, headers: { "X-Demo-Role": demoRole() } });
   if (!r.ok) throw new Error(`${r.status} ${path}`);
   return r.json();
 }
@@ -10,7 +20,7 @@ export async function get<T>(path: string, signal?: AbortSignal): Promise<T> {
 export async function send<T>(path: string, body: unknown, method = "POST"): Promise<T> {
   const r = await fetch(`${API}${path}`, {
     method,
-    headers: { "Content-Type": "application/json" },
+    headers: { "Content-Type": "application/json", "X-Demo-Role": demoRole() },
     body: JSON.stringify(body),
   });
   if (!r.ok) {

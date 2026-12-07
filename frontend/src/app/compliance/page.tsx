@@ -1,4 +1,5 @@
 "use client";
+import ResponsiveTable from "@/components/ResponsiveTable";
 
 import { useState } from "react";
 import clsx from "clsx";
@@ -21,7 +22,7 @@ type ComplianceRes = {
 };
 
 export default function CompliancePage() {
-  const { region } = useLive();
+  const { region, role } = useLive();
   const [depotFilter, setDepotFilter] = useState("");
   const [onlyBad, setOnlyBad] = useState(false);
   const [testing, setTesting] = useState<string | null>(null);
@@ -46,7 +47,7 @@ export default function CompliancePage() {
     }
   }
 
-  const exportUrl = `${API}/api/compliance/export?state=${region}${depotFilter ? `&depot=${encodeURIComponent(depotFilter)}` : ""}`;
+  const exportUrl = `${API}/api/compliance/export?demo_role=${role}&state=${region}${depotFilter ? `&depot=${encodeURIComponent(depotFilter)}` : ""}`;
 
   return (
     <div className="space-y-6">
@@ -109,7 +110,7 @@ export default function CompliancePage() {
         pad={false}
       >
         <div className="max-h-[460px] overflow-auto">
-          <table className="w-full">
+          <ResponsiveTable className="w-full">
             <thead className="sticky top-0 bg-white/95 backdrop-blur border-b border-slate-900/[0.06]">
               <tr>
                 <th className={th}>Bus</th><th className={th}>IMEI · Hardware</th><th className={th}>Cert expiry</th>
@@ -144,7 +145,7 @@ export default function CompliancePage() {
                 </tr>
               ))}
             </tbody>
-          </table>
+          </ResponsiveTable>
         </div>
       </Card>
     </div>

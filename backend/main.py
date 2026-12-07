@@ -7,7 +7,7 @@ import io
 from contextlib import asynccontextmanager
 from typing import Literal, Optional
 
-from fastapi import FastAPI, HTTPException, Query, WebSocket, WebSocketDisconnect
+from fastapi import FastAPI, HTTPException, Query, Request, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import StreamingResponse, JSONResponse, HTMLResponse, Response
 from pydantic import BaseModel, Field
@@ -52,6 +52,8 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(title="Cygnex ITMS API", version="0.1.0", lifespan=lifespan)
+from rbac import DemoRBACMiddleware
+app.add_middleware(DemoRBACMiddleware)
 app.add_middleware(CORSMiddleware, allow_origins=CORS_ORIGINS, allow_methods=["*"], allow_headers=["*"])
 
 StateQ = Query("MH", description="State code, or ALL for all-India")
@@ -182,7 +184,9 @@ class TicketIn(BaseModel):
 
 
 @app.post("/api/tickets")
-def ticket(body: TicketIn):
+def ticket(body: TicketIn, request: Request):
+    if request.state.demo_role=="commuter" and (body.channel!="App QR" or body.mode=="Cash"):
+        raise HTTPException(403,"Commuters may book passenger app tickets only")
     try:
         t = sim.book_ticket(
             body.bus_id, body.from_stop, body.to_stop, body.mode, body.pax,
@@ -1046,6 +1050,9 @@ def reports_schedule(body: ScheduleReportIn):
 
 @app.websocket("/ws/live")
 async def live(ws: WebSocket, state: str = "MH"):
+    if ws.query_params.get("demo_role") != "operator":
+        await ws.close(code=1008,reason="Live control room requires operator role")
+        return
     st = state.upper()
     if st != "ALL" and st not in sim.states:
         await ws.close(code=1008, reason="Unknown state")

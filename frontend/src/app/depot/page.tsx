@@ -1,4 +1,5 @@
 "use client";
+import ResponsiveTable from "@/components/ResponsiveTable";
 
 import { useEffect, useState } from "react";
 import clsx from "clsx";
@@ -86,6 +87,16 @@ export default function DepotPage() {
   const [spares, setSpares] = useState<CrewDetail[]>([]);
   const [overrideReason, setOverrideReason] = useState("");
   const [dates, setDates] = useState<{ today: string; soon: string }>({ today: "", soon: "" });
+
+  useEffect(() => {
+    const q = new URLSearchParams(window.location.search);
+    const frame = requestAnimationFrame(() => {
+      if (q.get("depot")) setCode(q.get("depot")!);
+      const tab = q.get("tab");
+      if (TABS.some(t => t === tab)) setTab(tab as (typeof TABS)[number]);
+    });
+    return () => cancelAnimationFrame(frame);
+  }, []);
 
   async function autoAllot() {
     if (!activeCode) return;
@@ -292,7 +303,7 @@ export default function DepotPage() {
             )}
 
             <div className="overflow-x-auto">
-              <table className="w-full">
+              <ResponsiveTable className="w-full">
                 <thead className="border-b border-slate-900/[0.06]">
                   <tr>
                     <th className={th}>Job card</th><th className={th}>Bus</th><th className={th}>Priority</th>
@@ -321,7 +332,7 @@ export default function DepotPage() {
                     </tr>
                   ))}
                 </tbody>
-              </table>
+              </ResponsiveTable>
             </div>
           </div>
         )}
@@ -363,7 +374,7 @@ export default function DepotPage() {
             </div>
 
             <div className="overflow-x-auto rounded-xl border border-slate-900/[0.06]">
-              <table className="w-full">
+              <ResponsiveTable className="w-full">
                 <thead className="border-b border-slate-900/[0.06]">
                   <tr><th className={th}>SKU</th><th className={th}>Part</th><th className={th}>Unit cost</th><th className={th}>On hand</th><th className={th}>Status</th><th className={th}>Action</th></tr>
                 </thead>
@@ -385,14 +396,14 @@ export default function DepotPage() {
                     </tr>
                   ))}
                 </tbody>
-              </table>
+              </ResponsiveTable>
             </div>
           </div>
         )}
 
         {tab === "Dispatch" && (
           <div className="overflow-x-auto">
-            <table className="w-full">
+            <ResponsiveTable className="w-full">
               <thead className="border-b border-slate-900/[0.06]">
                 <tr>
                   <th className={th}>Bus</th><th className={th}>Route</th><th className={th}>Driver</th><th className={th}>Conductor</th>
@@ -411,13 +422,13 @@ export default function DepotPage() {
                   </tr>
                 ))}
               </tbody>
-            </table>
+            </ResponsiveTable>
           </div>
         )}
 
         {tab === "Crew" && (
           <div className="max-h-[540px] overflow-auto">
-            <table className="w-full">
+            <ResponsiveTable className="w-full">
               <thead className="sticky top-0 bg-white/95 backdrop-blur border-b border-slate-900/[0.06]">
                 <tr>
                   <th className={th}>Name</th><th className={th}>Role</th><th className={th}>Bus · route</th><th className={th}>Shift</th>
@@ -439,7 +450,7 @@ export default function DepotPage() {
                   );
                 })}
               </tbody>
-            </table>
+            </ResponsiveTable>
           </div>
         )}
 
@@ -488,7 +499,7 @@ export default function DepotPage() {
                   Upcoming scheduled duties ({planner?.trips.length ?? 0})
                 </div>
                 <div className="max-h-80 overflow-auto">
-                  <table className="w-full">
+                  <ResponsiveTable className="w-full">
                     <thead className="sticky top-0 bg-white/95 border-b border-slate-900/[0.06]">
                       <tr><th className={th}>Trip</th><th className={th}>Time</th><th className={th}>Driver</th><th className={th}>Action</th></tr>
                     </thead>
@@ -502,7 +513,7 @@ export default function DepotPage() {
                         </tr>
                       ))}
                     </tbody>
-                  </table>
+                  </ResponsiveTable>
                 </div>
               </div>
 
@@ -519,7 +530,7 @@ export default function DepotPage() {
                   Rule eligibility &amp; quick overrides
                 </div>
                 <div className="max-h-80 overflow-auto">
-                  <table className="w-full">
+                  <ResponsiveTable className="w-full">
                     <thead className="sticky top-0 bg-white/95 border-b border-slate-900/[0.06]">
                       <tr><th className={th}>Crew</th><th className={th}>Skills &amp; hours</th><th className={th}>Compliance</th><th className={th}>Update</th></tr>
                     </thead>
@@ -548,7 +559,7 @@ export default function DepotPage() {
                         </tr>
                       ))}
                     </tbody>
-                  </table>
+                  </ResponsiveTable>
                 </div>
               </div>
             </div>
@@ -601,7 +612,7 @@ export default function DepotPage() {
                     </div>
 
                     <div className="overflow-x-auto rounded-xl border border-slate-900/[0.06]">
-                      <table className="w-full">
+                      <ResponsiveTable className="w-full">
                         <thead className="border-b border-slate-900/[0.06]">
                           <tr><th className={th}>E-Bus</th><th className={th}>SoC · Range</th><th className={th}>Next #1 Duty</th><th className={th}>Slot · Tariff</th><th className={th}>Cost</th></tr>
                         </thead>
@@ -619,7 +630,7 @@ export default function DepotPage() {
                             </tr>
                           ))}
                         </tbody>
-                      </table>
+                      </ResponsiveTable>
                     </div>
                   </>
                 ) : (
@@ -629,7 +640,7 @@ export default function DepotPage() {
             )}
 
             <div className="overflow-x-auto">
-              <table className="w-full">
+              <ResponsiveTable className="w-full">
                 <thead className="border-b border-slate-900/[0.06]">
                   <tr><th className={th}>Bus</th><th className={th}>Type</th><th className={th}>Dispensed</th><th className={th}>Efficiency</th><th className={th}>Check</th></tr>
                 </thead>
@@ -643,7 +654,7 @@ export default function DepotPage() {
                     </tr>
                   ))}
                 </tbody>
-              </table>
+              </ResponsiveTable>
             </div>
           </div>
         )}

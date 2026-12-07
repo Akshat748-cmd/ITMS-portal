@@ -1,4 +1,5 @@
 "use client";
+import ResponsiveTable from "@/components/ResponsiveTable";
 
 import { useRouter } from "next/navigation";
 import clsx from "clsx";
@@ -100,7 +101,7 @@ export default function India() {
 
       <Card title="State rollout directory" subtitle="Click Control room on any state to switch live telemetry" pad={false}>
         <div className="overflow-x-auto">
-          <table className="w-full">
+          <ResponsiveTable className="w-full">
             <thead className="border-b border-slate-900/[0.06]">
               <tr>
                 <th className={th}>State</th><th className={th}>Phase</th><th className={th}>Status</th><th className={th}>Depots</th>
@@ -129,7 +130,7 @@ export default function India() {
                 </tr>
               ))}
             </tbody>
-          </table>
+          </ResponsiveTable>
         </div>
       </Card>
     </div>

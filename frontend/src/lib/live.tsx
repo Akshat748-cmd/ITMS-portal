@@ -18,6 +18,9 @@ type LiveCtx = {
   theme: ThemeMode;
   setTheme: (mode: ThemeMode) => void;
   toggleTheme: () => void;
+  signedOut: boolean;
+  logout: () => void;
+  roleReady: boolean;
   role: RoleId;
   setRole: (role: RoleId) => void;
 };
@@ -30,6 +33,7 @@ export function LiveProvider({ children }: { children: React.ReactNode }) {
 
   const [region, setRegionState] = useState("MH");
   const [regionReady, setRegionReady] = useState(false);
+  const [signedOut, setSignedOut] = useState(false);
   const [theme, setThemeState] = useState<ThemeMode>("light");
   const [role, setRoleState] = useState<RoleId>("operator");
   const [regions, setRegions] = useState<Region[]>([]);
@@ -46,6 +50,9 @@ export function LiveProvider({ children }: { children: React.ReactNode }) {
     const savedRole = typeof window !== "undefined" ? localStorage.getItem("itms-role") : null;
     queueMicrotask(() => {
       if (!alive) return;
+      setSignedOut(localStorage.getItem("itms-signed-out") === "true");
+      document.documentElement.dataset.density = localStorage.getItem("itms-density") ?? "comfortable";
+      document.documentElement.dataset.reduceMotion = localStorage.getItem("itms-reduce-motion") ?? "false";
       if (savedRegion) setRegionState(savedRegion);
       if (savedTheme === "dark" || savedTheme === "light") {
         setThemeState(savedTheme);
@@ -86,11 +93,22 @@ export function LiveProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const setRole = useCallback((next: RoleId) => {
+    localStorage.removeItem("itms-signed-out");
+    setSignedOut(false);
     localStorage.setItem("itms-role", next);
     setRoleState(next);
   }, []);
 
-  const skipWs = isCommuterSurface || role === "commuter";
+  const logout = useCallback(() => {
+    localStorage.setItem("itms-signed-out", "true");
+    localStorage.removeItem("itms-role");
+    wsRef.current?.close();
+    setSignedOut(true); setFrame(null); setAlertFeed([]); setTicketFeed([]);
+    // Full navigation discards every mounted persona view after clearing session state.
+    window.location.replace(new URL("/login", window.location.origin).href);
+  }, []);
+
+  const skipWs = signedOut || path === "/login" || isCommuterSurface || role !== "operator";
 
   useEffect(() => {
     if (!regionReady || skipWs) {
@@ -108,7 +126,7 @@ export function LiveProvider({ children }: { children: React.ReactNode }) {
       setTicketFeed([]);
     });
     const connect = () => {
-      const ws = new WebSocket(`${WS}/ws/live?state=${region}`);
+      const ws = new WebSocket(`${WS}/ws/live?state=${region}&demo_role=${role}`);
       wsRef.current = ws;
       ws.onopen = () => setConnected(true);
       ws.onmessage = (e) => {
@@ -132,7 +150,7 @@ export function LiveProvider({ children }: { children: React.ReactNode }) {
       clearTimeout(retry);
       wsRef.current?.close();
     };
-  }, [region, regionReady, skipWs]);
+  }, [region, regionReady, skipWs, role]);
 
   const pushAlert = useCallback((a: Alert) => setAlertFeed((p) => [a, ...p.filter((x) => x.id !== a.id)]), []);
 
@@ -141,7 +159,7 @@ export function LiveProvider({ children }: { children: React.ReactNode }) {
       value={{
         region, setRegion, regions, connected, buses: frame?.buses ?? [], kpis: frame?.kpis ?? null,
         alertFeed, ticketFeed, tick: frame?.tick ?? 0, pushAlert,
-        theme, setTheme, toggleTheme, role, setRole,
+        theme, setTheme, toggleTheme, role, setRole, roleReady: regionReady, signedOut, logout,
       }}
     >
       {children}

@@ -1,0 +1,10 @@
+"use client";
+import { useState } from "react";
+import { ArrowRight, Bus, Check, GitBranch, Radio, ShieldCheck, Warehouse } from "lucide-react";
+import type { RoleId } from "@/lib/api";
+import { ROLE_DESCRIPTION, ROLE_HOME, ROLE_LABELS } from "@/lib/permissions";
+import { useLive } from "@/lib/live";
+const choices=[{id:'operator' as const,icon:Radio,detail:'Live fleet · Safety · Dispatch'},{id:'depot' as const,icon:Warehouse,detail:'Vehicles · Maintenance · Crew'},{id:'planner' as const,icon:GitBranch,detail:'Routes · Timetables · Demand'},{id:'commuter' as const,icon:Bus,detail:'Bus search · Tickets · Passes'}];
+export default function LoginScreen(){const {setRole,signedOut}=useLive();const [chosen,setChosen]=useState<RoleId>('operator');
+ return <main className="demo-entry"><div className="demo-entry-brand"><span><Bus size={24}/></span><div><strong>Cygnex</strong><small>TRANSPORT, IN SYNC</small></div></div><section className="demo-entry-panel glass"><div className="workspace-eyebrow"><ShieldCheck size={14}/>{signedOut?'SESSION ENDED':'WELCOME TO CYGNEX'}</div><h1>{signedOut?'You’re signed out.':'Your workspace awaits.'}</h1><p>Choose a demo role to enter its workspace. Each role has its own tools and access.</p><div className="demo-role-grid">{choices.map(({id,icon:Icon,detail})=><button type="button" key={id} aria-pressed={chosen===id} onClick={()=>setChosen(id)} className={chosen===id?'selected':''}><span className="demo-role-icon"><Icon size={24}/></span><strong>{ROLE_LABELS[id]}</strong><small>{detail}</small>{chosen===id&&<Check className="demo-role-check" size={18}/>}</button>)}</div><p className="demo-entry-scope">{ROLE_DESCRIPTION[chosen]}</p><button className="demo-entry-submit" onClick={()=>{setRole(chosen);window.location.assign(ROLE_HOME[chosen]);}}>Enter {ROLE_LABELS[chosen]} workspace<ArrowRight size={18}/></button><div className="demo-entry-note">Prototype access · Demo personas are switchable. No password or external sign-in is required.</div></section></main>;
+}

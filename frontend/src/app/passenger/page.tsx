@@ -91,6 +91,15 @@ export default function Passenger() {
   const [broadcasts] = usePoll<BroadcastRes>(`/api/broadcasts?state=${region}&channel=App${stop ? `&stop=${encodeURIComponent(stop.id)}` : ""}`, 10000);
 
   useEffect(() => {
+    const panel = new URLSearchParams(window.location.search).get("panel");
+    const frame = requestAnimationFrame(() => {
+      if (panel === "wallet") setPanelTab("wallet");
+      if (panel === "help") setShowComplaint(true);
+    });
+    return () => cancelAnimationFrame(frame);
+  }, []);
+
+  useEffect(() => {
     const saved = typeof window !== "undefined" ? localStorage.getItem("itms-lang") : null;
     const raf = requestAnimationFrame(() => {
       if (saved === "mr" || saved === "hi" || saved === "en") setLang(saved);
@@ -119,8 +128,9 @@ export default function Passenger() {
         if (ctrl.signal.aborted) return;
         setAllStops(s);
         setErr("");
+        const requestedStop = new URLSearchParams(window.location.search).get("stop");
         const mid = ["LNV", "STR", "MDY", "VRN", "NDD", "BDN", "KSG", "JNG", "MBP"];
-        setStop((cur) => (cur && s.some((x) => x.id === cur.id) ? cur : s.find((x) => mid.includes(x.id)) ?? s[0] ?? null));
+        setStop((cur) => (cur && s.some((x) => x.id === cur.id) ? cur : s.find((x) => x.id === requestedStop) ?? s.find((x) => mid.includes(x.id)) ?? s[0] ?? null));
       })
       .catch((e) => {
         if (ctrl.signal.aborted) return;

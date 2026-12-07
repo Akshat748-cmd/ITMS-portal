@@ -1,4 +1,5 @@
 "use client";
+import ResponsiveTable from "@/components/ResponsiveTable";
 
 import { useState } from "react";
 import clsx from "clsx";
@@ -36,7 +37,7 @@ const REPORTS = [
 ] as const;
 
 export default function ReportsPage() {
-  const { region } = useLive();
+  const { region, role } = useLive();
   const [data, reload] = usePoll<SummaryRes>(`/api/reports/summary?state=${region}`, 10000);
   const [tab, setTab] = useState<"md" | "esg">("md");
   const [email, setEmail] = useState("director-ops@msrtc-demo.in");
@@ -96,12 +97,12 @@ export default function ReportsPage() {
                       <div className="text-[12px] text-slate-500">{r.desc}</div>
                     </div>
                     <div className="flex flex-wrap gap-2">
-                      <a href={`${API}/api/reports/export?kind=${r.kind}&state=${region}${period ? `&period=${period}` : ""}`} download
+                      <a href={`${API}/api/reports/export?kind=${r.kind}&demo_role=${role}&state=${region}${period ? `&period=${period}` : ""}`} download
                         className="inline-flex min-h-8 items-center gap-1 rounded-lg bg-blue-600 px-3 text-[12px] font-medium text-white hover:bg-blue-700">
                         <Download size={12} /> CSV
                       </a>
-                      <a href={`${API}/api/reports/document?kind=${r.kind}&state=${region}${period ? `&period=${period}` : ""}&format=xlsx`} className="inline-flex min-h-9 items-center rounded-lg border px-3 text-xs">Excel</a>
-                      <a href={`${API}/api/reports/document?kind=${r.kind}&state=${region}${period ? `&period=${period}` : ""}`} target="_blank" rel="noreferrer" className="inline-flex min-h-9 items-center rounded-lg border px-3 text-xs"><Printer size={12} /> Print PDF</a>
+                      <a href={`${API}/api/reports/document?kind=${r.kind}&demo_role=${role}&state=${region}${period ? `&period=${period}` : ""}&format=xlsx`} className="inline-flex min-h-9 items-center rounded-lg border px-3 text-xs">Excel</a>
+                      <a href={`${API}/api/reports/document?kind=${r.kind}&demo_role=${role}&state=${region}${period ? `&period=${period}` : ""}`} target="_blank" rel="noreferrer" className="inline-flex min-h-9 items-center rounded-lg border px-3 text-xs"><Printer size={12} /> Print PDF</a>
                     </div>
                   </div>
                 ))}
@@ -154,7 +155,7 @@ export default function ReportsPage() {
               </ResponsiveContainer>
             </div>
             <div className="mt-4 overflow-x-auto">
-              <table className="w-full">
+              <ResponsiveTable className="w-full">
                 <thead className="border-b border-slate-900/[0.06]">
                   <tr><th className={th}>Depot</th><th className={th}>E-bus km</th><th className={th}>Net CO₂ avoided</th></tr>
                 </thead>
@@ -167,7 +168,7 @@ export default function ReportsPage() {
                     </tr>
                   ))}
                 </tbody>
-              </table>
+              </ResponsiveTable>
             </div>
           </Card>
         </>

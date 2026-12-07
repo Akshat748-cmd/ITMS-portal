@@ -3,7 +3,7 @@
 import { useState } from "react";
 import clsx from "clsx";
 import { CheckCircle2, MessageSquareWarning, Video } from "lucide-react";
-import { Btn, Card, PageHead, Pill, Stat, td, th } from "@/components/ui";
+import { Btn, Card, PageHead, Pill, Stat } from "@/components/ui";
 import { istDateTime, send } from "@/lib/api";
 import { useLive, usePoll } from "@/lib/live";
 
@@ -72,7 +72,7 @@ export default function GrievancesPage() {
         title="Grievance queue"
         subtitle="Filter and resolve commuter tickets & service feedback"
         action={
-          <div className="flex gap-1">
+          <div className="flex flex-wrap gap-1">
             {(["all", "Open", "Assigned", "Resolved"] as const).map((s) => (
               <button key={s} onClick={() => setFilter(s)}
                 className={clsx("min-h-8 cursor-pointer rounded-full px-3 text-[12px] font-medium capitalize",
@@ -84,57 +84,23 @@ export default function GrievancesPage() {
         }
         pad={false}
       >
-        <div className="overflow-x-auto">
-          <table className="w-full">
-            <thead className="border-b border-slate-900/[0.06]">
-              <tr>
-                <th className={th}>ID · Filed</th><th className={th}>Category &amp; Detail</th>
-                <th className={th}>Trip · Driver · Evidence</th><th className={th}>SLA Due</th>
-                <th className={th}>Status</th><th className={th}>Action / Reply</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-900/[0.04]">
-              {data?.items.map((g) => (
-                <tr key={g.id} className="hover:bg-slate-900/[0.02]">
-                  <td className={td}>
-                    <div className="font-mono font-semibold text-slate-900"><MessageSquareWarning size={13} className="inline mr-1 text-slate-400" />{g.id}</div>
-                    <div className="text-[11px] text-slate-400">{istDateTime(g.ts)} · {g.reporter}</div>
-                  </td>
-                  <td className={td}>
-                    <div className="font-semibold text-slate-900">{g.category}</div>
-                    <div className="max-w-xs truncate text-[12px] text-slate-500" title={g.description}>{g.description}</div>
-                  </td>
-                  <td className={td}>
-                    <div className="font-medium text-slate-800">{g.bus_id} · {g.route} · {g.driver}</div>
-                    <div className="text-[11px] text-blue-600"><Video size={11} className="inline mr-1" />{g.trip_id} · Clip {g.clip_ref}</div>
-                  </td>
-                  <td className={clsx(td, "font-mono text-[12px]")}>{istDateTime(g.sla_due)}</td>
-                  <td className={td}>
-                    <Pill tone={g.status === "Resolved" ? "ok" : g.status === "Assigned" ? "warn" : "bad"}>{g.status}</Pill>
-                    {g.reply && <div className="mt-1 max-w-44 truncate text-[11px] text-slate-400">{g.reply}</div>}
-                  </td>
-                  <td className={td}>
-                    {g.status !== "Resolved" ? (
-                      <div className="flex flex-wrap items-center gap-1.5">
-                        <input
-                          value={replyDraft[g.id] ?? ""}
-                          onChange={(e) => setReplyDraft((m) => ({ ...m, [g.id]: e.target.value }))}
-                          placeholder="Reply to rider…"
-                          className="min-h-8 w-36 rounded-lg border border-slate-200 bg-white px-2 text-[11.5px] text-slate-800 outline-none"
-                        />
-                        {g.status === "Open" && (
-                          <Btn onClick={() => updateGrievance(g.id, "Assigned")} disabled={busy}>Assign</Btn>
-                        )}
-                        <Btn tone="primary" onClick={() => updateGrievance(g.id, "Resolved")} disabled={busy}>
-                          <CheckCircle2 size={13} /> Resolve
-                        </Btn>
-                      </div>
-                    ) : <span className="text-[11px] text-slate-400">Closed</span>}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+        <div className="grievance-cards">
+          {!data && <p className="p-5 text-sm text-slate-500">Loading passenger cases…</p>}
+          {data?.items.length === 0 && <p className="p-6 text-sm text-slate-500">No grievances match this filter.</p>}
+          {data?.items.map((g) => <article key={g.id} className="grievance-case">
+            <div className="grievance-case-main">
+              <div className="flex flex-wrap items-center gap-3"><span className="font-mono text-xs font-semibold text-slate-600"><MessageSquareWarning size={13} className="mr-1 inline"/>{g.id}</span><Pill tone={g.status === "Resolved" ? "ok" : g.status === "Assigned" ? "warn" : "bad"}>{g.status}</Pill></div>
+              <h3 className="mt-3 text-base font-semibold text-slate-900">{g.category}</h3>
+              <p className="mt-2 text-sm leading-relaxed text-slate-600">{g.description}</p>
+              <dl className="grievance-metadata"><div><dt>Filed by</dt><dd>{g.reporter}<span>{istDateTime(g.ts)}</span></dd></div><div><dt>Vehicle / crew</dt><dd>{g.bus_id} · {g.route}<span>{g.driver}</span></dd></div><div><dt>Resolution due</dt><dd>{istDateTime(g.sla_due)}<span>{g.assignee || "Awaiting assignment"}</span></dd></div></dl>
+              <div className="mt-3 flex items-start gap-2 text-xs text-blue-600"><Video size={14} className="shrink-0"/><span className="break-words">{g.trip_id} · Clip {g.clip_ref}</span></div>
+            </div>
+            <div className="grievance-case-actions">{g.status !== "Resolved" ? <>
+              <label htmlFor={`reply-${g.id}`} className="text-xs font-semibold text-slate-600">Reply to passenger</label>
+              <textarea id={`reply-${g.id}`} rows={3} value={replyDraft[g.id] ?? ""} onChange={(e) => setReplyDraft(m => ({...m,[g.id]:e.target.value}))} placeholder="Add investigation findings and a reply…" className="mt-2 w-full rounded-xl border border-slate-200 bg-white p-3 text-sm text-slate-800"/>
+              <div className="mt-3 flex flex-wrap gap-2">{g.status === "Open" && <Btn disabled={busy} onClick={() => updateGrievance(g.id,"Assigned")}>Assign for review</Btn>}<Btn tone="primary" disabled={busy} onClick={() => updateGrievance(g.id,"Resolved")}><CheckCircle2 size={14}/>Resolve case</Btn></div>
+            </> : <div className="rounded-xl border border-emerald-200/70 bg-emerald-50 p-4"><p className="flex items-center gap-2 text-sm font-semibold text-emerald-700"><CheckCircle2 size={17}/>Case resolved</p><p className="mt-2 text-sm leading-relaxed text-slate-600">{g.reply || "Resolution recorded."}</p></div>}</div>
+          </article>)}
         </div>
       </Card>
     </div>

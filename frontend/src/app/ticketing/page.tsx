@@ -1,4 +1,5 @@
 "use client";
+import ResponsiveTable from "@/components/ResponsiveTable";
 
 import { useEffect, useMemo, useState } from "react";
 import clsx from "clsx";
@@ -181,7 +182,7 @@ function Etim({ onIssued }: { onIssued: (t: Ticket) => void }) {
 }
 
 export default function Ticketing() {
-  const { region, ticketFeed } = useLive();
+  const { region, ticketFeed, role } = useLive();
   const [rev, reload] = usePoll<Rev>(`/api/revenue?state=${region}`, 6000);
   const [mine, setMine] = useState<Ticket[]>([]);
   const [tab, setTab] = useState<"ledger" | "analytics" | "concessions" | "inspectors" | "conductor">("ledger");
@@ -292,7 +293,7 @@ export default function Ticketing() {
         <div className="space-y-5">
           <Card title="Conductor remittance & daily reconciliation (T+1)" subtitle="ETIM cash vs. depot remittance and expected digital vs. bank settlement" pad={false}>
             <div className="overflow-x-auto">
-              <table className="w-full">
+              <ResponsiveTable className="w-full">
                 <thead className="border-b border-slate-900/[0.06]">
                   <tr>
                     <th className={th}>Depot</th><th className={th}>ETIM cash</th><th className={th}>Remitted</th><th className={th}>Cash diff</th>
@@ -313,14 +314,14 @@ export default function Ticketing() {
                     </tr>
                   ))}
                 </tbody>
-              </table>
+              </ResponsiveTable>
             </div>
           </Card>
 
           <div className="grid gap-5 lg:grid-cols-[1.25fr_1fr]">
             <Card title="Conductor waybills" subtitle="Active and closed duties today" pad={false}>
               <div className="max-h-80 overflow-auto">
-                <table className="w-full">
+                <ResponsiveTable className="w-full">
                   <thead className="sticky top-0 bg-white/95 backdrop-blur border-b border-slate-900/[0.06]">
                     <tr><th className={th}>Bus</th><th className={th}>Conductor</th><th className={th}>Route</th><th className={th}>Tickets</th><th className={th}>Cash</th><th className={th}>Digital</th><th className={th}>Duty</th></tr>
                   </thead>
@@ -337,7 +338,7 @@ export default function Ticketing() {
                       </tr>
                     ))}
                   </tbody>
-                </table>
+                </ResponsiveTable>
               </div>
             </Card>
 
@@ -426,7 +427,7 @@ export default function Ticketing() {
 
           <Card title="Route EPKM & APC leakage audit" pad={false}>
             <div className="max-h-80 overflow-auto">
-              <table className="w-full">
+              <ResponsiveTable className="w-full">
                 <thead className="sticky top-0 bg-white/95 backdrop-blur border-b border-slate-900/[0.06]">
                   <tr><th className={th}>Route</th><th className={th}>Class</th><th className={th}>Revenue</th><th className={th}>Tickets</th><th className={th}>Counted (APC)</th><th className={th}>Leakage</th><th className={th}>EPKM</th></tr>
                 </thead>
@@ -443,7 +444,7 @@ export default function Ticketing() {
                     </tr>
                   ))}
                 </tbody>
-              </table>
+              </ResponsiveTable>
             </div>
           </Card>
 
@@ -477,7 +478,7 @@ export default function Ticketing() {
               title="Concession schemes & monthly state claim"
               subtitle="Configurable Maharashtra rebate slabs & exportable claim ledger"
               action={
-                <a href={`${API}/api/concessions/export?state=${region}`} download
+                <a href={`${API}/api/concessions/export?demo_role=${role}&state=${region}`} download
                   className="inline-flex min-h-9 items-center gap-1.5 rounded-xl bg-blue-600 px-3 text-[12px] font-medium text-white hover:bg-blue-700">
                   <Download size={13} /> Export claim CSV
                 </a>
@@ -485,7 +486,7 @@ export default function Ticketing() {
               pad={false}
             >
               <div className="overflow-x-auto">
-                <table className="w-full">
+                <ResponsiveTable className="w-full">
                   <thead className="border-b border-slate-900/[0.06]">
                     <tr><th className={th}>Scheme</th><th className={th}>Rebate</th><th className={th}>Pax</th><th className={th}>Forgone claim</th><th className={th}>NCMC req</th></tr>
                   </thead>
@@ -505,7 +506,7 @@ export default function Ticketing() {
                       </tr>
                     ))}
                   </tbody>
-                </table>
+                </ResponsiveTable>
               </div>
             </Card>
 
@@ -550,7 +551,7 @@ export default function Ticketing() {
           <div className="grid gap-5 lg:grid-cols-[1.35fr_1fr]">
             <Card title="Top-10 inspection targets (#11)" subtitle="Ranked by APC-vs-ticket delta, live trip gap & concession outlier ratio" pad={false}>
               <div className="overflow-x-auto">
-                <table className="w-full">
+                <ResponsiveTable className="w-full">
                   <thead className="border-b border-slate-900/[0.06]">
                     <tr><th className={th}>Bus · Route</th><th className={th}>Conductor</th><th className={th}>APC / Tkt</th><th className={th}>Risk reasons</th><th className={th}>Score</th></tr>
                   </thead>
@@ -565,7 +566,7 @@ export default function Ticketing() {
                       </tr>
                     ))}
                   </tbody>
-                </table>
+                </ResponsiveTable>
               </div>
             </Card>
 

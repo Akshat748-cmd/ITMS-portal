@@ -1,4 +1,5 @@
 "use client";
+import ResponsiveTable from "@/components/ResponsiveTable";
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
@@ -266,7 +267,7 @@ export default function SafetyPage() {
       <div className="grid gap-5 xl:grid-cols-3">
         <Card title="Drivers needing coaching" pad={false}>
           <div className="overflow-x-auto">
-            <table className="w-full">
+            <ResponsiveTable className="w-full">
               <thead className="border-b border-slate-900/[0.06]"><tr><th className="px-3 py-2.5 text-left text-[11px] font-semibold uppercase tracking-wider text-slate-400">Driver</th><th className="px-3 py-2.5 text-left text-[11px] font-semibold uppercase tracking-wider text-slate-400">Bus</th><th className="px-3 py-2.5 text-left text-[11px] font-semibold uppercase tracking-wider text-slate-400">Events</th><th className="px-3 py-2.5 text-right text-[11px] font-semibold uppercase tracking-wider text-slate-400">Score</th></tr></thead>
               <tbody className="divide-y divide-slate-900/[0.04]">
                 {s?.drivers_low.map((d) => (
@@ -278,13 +279,13 @@ export default function SafetyPage() {
                   </tr>
                 ))}
               </tbody>
-            </table>
+            </ResponsiveTable>
           </div>
         </Card>
 
         <Card title="Top-scoring drivers" pad={false}>
           <div className="overflow-x-auto">
-            <table className="w-full">
+            <ResponsiveTable className="w-full">
               <thead className="border-b border-slate-900/[0.06]"><tr><th className="px-3 py-2.5 text-left text-[11px] font-semibold uppercase tracking-wider text-slate-400">Driver</th><th className="px-3 py-2.5 text-left text-[11px] font-semibold uppercase tracking-wider text-slate-400">Route</th><th className="px-3 py-2.5 text-right text-[11px] font-semibold uppercase tracking-wider text-slate-400">Score</th></tr></thead>
               <tbody className="divide-y divide-slate-900/[0.04]">
                 {s?.drivers_top.map((d) => (
@@ -295,7 +296,7 @@ export default function SafetyPage() {
                   </tr>
                 ))}
               </tbody>
-            </table>
+            </ResponsiveTable>
           </div>
         </Card>
 

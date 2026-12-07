@@ -1,6 +1,7 @@
 "use client";
+import ResponsiveTable from "@/components/ResponsiveTable";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import clsx from "clsx";
 import { CalendarClock, CheckCircle2, Flame, Play, Plus, Radio, RefreshCw, Repeat, SkipForward, Sliders, TimerReset, TrendingUp, XCircle } from "lucide-react";
 import { Area, AreaChart, CartesianGrid, ResponsiveContainer, Scatter, ScatterChart, Tooltip, XAxis, YAxis, ZAxis } from "recharts";
@@ -82,6 +83,16 @@ export default function PlanningPage() {
   const { routes, view } = useRegionGeo();
   const [routePick, setRoutePick] = useState<string>("");
   const [tab, setTab] = useState<"trips" | "stringline" | "bunching" | "profitability" | "heatmap" | "forecast" | "whatif">("trips");
+  useEffect(() => {
+    const q = new URLSearchParams(window.location.search);
+    const frame = requestAnimationFrame(() => {
+      if (q.get("route")) setRoutePick(q.get("route")!);
+      const view = q.get("view");
+      if (view && ["trips","stringline","bunching","profitability","heatmap","forecast","whatif"].includes(view)) setTab(view as typeof tab);
+    });
+    return () => cancelAnimationFrame(frame);
+  }, []);
+
   const path = `/api/planning?state=${region}${routePick ? `&route=${encodeURIComponent(routePick)}` : ""}`;
   const [data, reload] = usePoll<PlanningRes>(path, 5000);
   const activeRoute = routePick && data?.timetables.some((t) => t.route === routePick)
@@ -296,7 +307,7 @@ export default function PlanningPage() {
 
             {/* Editable Trip Ledger */}
             <div className="max-h-[420px] overflow-auto rounded-xl border border-slate-900/[0.06]">
-              <table className="w-full">
+              <ResponsiveTable className="w-full">
                 <thead className="sticky top-0 bg-white/95 backdrop-blur border-b border-slate-900/[0.06]">
                   <tr>
                     <th className={th}>Trip</th><th className={th}>Dir</th><th className={th}>Sched</th>
@@ -354,7 +365,7 @@ export default function PlanningPage() {
                     </tr>
                   ))}
                 </tbody>
-              </table>
+              </ResponsiveTable>
             </div>
           </div>
         )}
@@ -373,7 +384,7 @@ export default function PlanningPage() {
               </div>
             </div>
             <div className="overflow-x-auto">
-              <svg viewBox="0 0 860 300" className="w-full min-w-[640px]">
+              <svg viewBox="0 0 860 300" className="w-full">
                 {/* Grid & time axis (05:00 = 300 to 23:00 = 1380) */}
                 {[360, 480, 600, 720, 840, 960, 1080, 1200, 1320].map((m) => {
                   const x = 52 + ((m - 300) / 1080) * 785;
@@ -481,7 +492,7 @@ export default function PlanningPage() {
               </ResponsiveContainer>
             </div>
             <div className="overflow-x-auto rounded-xl border border-slate-900/[0.06]">
-              <table className="w-full">
+              <ResponsiveTable className="w-full">
                 <thead className="border-b border-slate-900/[0.06]">
                   <tr><th className={th}>Route</th><th className={th}>Revenue · Cost</th><th className={th}>EPKM / Cost</th><th className={th}>Profit</th><th className={th}>Quadrant &amp; Action</th></tr>
                 </thead>
@@ -496,7 +507,7 @@ export default function PlanningPage() {
                     </tr>
                   ))}
                 </tbody>
-              </table>
+              </ResponsiveTable>
             </div>
           </div>
         )}
@@ -519,14 +530,14 @@ export default function PlanningPage() {
                 />
               </div>
               <div className="overflow-auto max-h-80 rounded-xl border border-slate-900/[0.06]">
-                <table className="w-full">
+                <ResponsiveTable className="w-full">
                   <thead className="border-b border-slate-900/[0.06]"><tr><th className={th}>Top OD Pair</th><th className={th}>Route</th><th className={th}>Demand</th></tr></thead>
                   <tbody className="divide-y divide-slate-900/[0.04]">
                     {heatmap?.top_od.map((o, i) => (
                       <tr key={i}><td className={td}>{o.from} → {o.to}</td><td className={td}>{o.route}</td><td className={clsx(td, "tabular font-semibold")}>{num(o.pax)}</td></tr>
                     ))}
                   </tbody>
-                </table>
+                </ResponsiveTable>
               </div>
             </div>
           </div>

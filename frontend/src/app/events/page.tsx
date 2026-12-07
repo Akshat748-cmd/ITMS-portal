@@ -1,4 +1,5 @@
 "use client";
+import ResponsiveTable from "@/components/ResponsiveTable";
 
 import { useState } from "react";
 import { QRCodeSVG } from "qrcode.react";
@@ -106,7 +107,7 @@ export default function EventsPage() {
           <div className="grid gap-5 lg:grid-cols-[1.25fr_1fr]">
             <Card title="Depot quota & shortfall planner" subtitle="Adjust extra festival buses & crew against depot availability" pad={false}>
               <div className="overflow-x-auto">
-                <table className="w-full">
+                <ResponsiveTable className="w-full">
                   <thead className="border-b border-slate-900/[0.06]">
                     <tr><th className={th}>Depot</th><th className={th}>Buses</th><th className={th}>Crew</th><th className={th}>Shortfall</th><th className={th}>Adjust</th></tr>
                   </thead>
@@ -129,7 +130,7 @@ export default function EventsPage() {
                       </tr>
                     ))}
                   </tbody>
-                </table>
+                </ResponsiveTable>
               </div>
             </Card>
 

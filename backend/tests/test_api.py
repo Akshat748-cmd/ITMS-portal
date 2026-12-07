@@ -6,14 +6,16 @@ sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 import main
 from sim import Sim
 from reporting import KINDS
-async def request(path,method='GET',data=None,query=None):
+async def request(path,method='GET',data=None,query=None,role=None):
+ from rbac import allowed_roles
+ if role is None:role=next(iter(sorted(allowed_roles(method,path))), 'commuter')
  body=json.dumps(data).encode() if data is not None else b'';msgs=[];sent=False
  async def receive():
   nonlocal sent
   if not sent:sent=True;return {'type':'http.request','body':body,'more_body':False}
   await asyncio.Future()
  async def send(msg):msgs.append(msg)
- scope={'type':'http','asgi':{'version':'3.0','spec_version':'2.4'},'http_version':'1.1','method':method,'scheme':'http','path':path,'raw_path':path.encode(),'query_string':urlencode(query or {}).encode(),'root_path':'','headers':[(b'content-type',b'application/json')],'client':('127.0.0.1',50000),'server':('testserver',80)}
+ scope={'type':'http','asgi':{'version':'3.0','spec_version':'2.4'},'http_version':'1.1','method':method,'scheme':'http','path':path,'raw_path':path.encode(),'query_string':urlencode(query or {}).encode(),'root_path':'','headers':[(b'content-type',b'application/json'),(b'x-demo-role',role.encode())],'client':('127.0.0.1',50000),'server':('testserver',80)}
  try:await asyncio.wait_for(main.app(scope,receive,send),15)
  except Exception as ex:
   if not msgs:return 0,{'error':str(ex)}
@@ -38,9 +40,9 @@ class ApiTests(unittest.TestCase):
   self.assertEqual(count,47)
  def test_ticket_boundary_and_claim_ledger(self):
   payload={'bus_id':self.b['id'],'from_stop':self.r['stops'][0],'to_stop':self.r['stops'][-1],'pax':1,'mode':'App QR'}
-  status,t=self.call('/api/tickets','POST',payload);self.assertEqual(status,200);self.assertEqual(t['payment_status'],'paid')
-  payload.update(concession_id='SR75',age=20,eligibility_confirmed=True);self.assertEqual(self.call('/api/tickets','POST',payload)[0],409)
-  payload['pax']=0;self.assertEqual(self.call('/api/tickets','POST',payload)[0],422)
+  status,t=self.call('/api/tickets','POST',payload,role='operator');self.assertEqual(status,200);self.assertEqual(t['payment_status'],'paid')
+  payload.update(concession_id='SR75',age=20,eligibility_confirmed=True);self.assertEqual(self.call('/api/tickets','POST',payload,role='operator')[0],409)
+  payload['pax']=0;self.assertEqual(self.call('/api/tickets','POST',payload,role='operator')[0],422)
  def test_leave_decision_http(self):
   c=self.s.crew[self.b['depot']][0];day=__import__('sim').now().date().isoformat();lv=self.s.submit_crew_leave(self.b['depot'],c['id'],day,day,'Personal')
   self.assertEqual(self.call('/api/crew/leave/'+lv['id'],'PATCH',{'status':'Approved'})[0],200);self.assertEqual(c['attendance'],'Leave')

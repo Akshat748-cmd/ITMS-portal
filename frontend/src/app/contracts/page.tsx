@@ -1,4 +1,5 @@
 "use client";
+import ResponsiveTable from "@/components/ResponsiveTable";
 
 import { useState } from "react";
 import clsx from "clsx";
@@ -114,7 +115,7 @@ export default function ContractsPage() {
       {/* Billing Ledger */}
       <Card title="Operator settlement ledger" subtitle="Monthly / period GCC bills generated from AVLS & compliance telemetry" pad={false}>
         <div className="overflow-x-auto">
-          <table className="w-full">
+          <ResponsiveTable className="w-full">
             <thead className="border-b border-slate-900/[0.06]">
               <tr>
                 <th className={th}>Bill ID</th><th className={th}>Operator · Period</th><th className={th}>Billable km</th>
@@ -166,7 +167,7 @@ export default function ContractsPage() {
                 </tr>
               ))}
             </tbody>
-          </table>
+          </ResponsiveTable>
         </div>
       </Card>
     </div>

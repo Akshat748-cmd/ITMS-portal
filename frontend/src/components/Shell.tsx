@@ -1,24 +1,27 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname, useRouter } from "next/navigation";
+import LoginScreen from "@/components/LoginScreen";
+import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 import clsx from "clsx";
 import {
-  BarChart3, Bell, Bus, CalendarClock, FileCheck2, FileSpreadsheet, Globe2, LayoutGrid, Menu, MessageSquareWarning, Moon, ShieldCheck, Siren, Smartphone, Sparkles, Sun, Ticket, Users, Warehouse, X,
+  BarChart3, Bell, Bus, CalendarClock, FileCheck2, FileSpreadsheet, Globe2, LayoutGrid, LogOut, Settings2, UserRound, Menu, MessageSquareWarning, Moon, ShieldCheck, Siren, Smartphone, Sparkles, Sun, Ticket, Users, Warehouse, X,
 } from "lucide-react";
 import { Alert, RoleId } from "@/lib/api";
 import { useLive, usePoll } from "@/lib/live";
+import { canAccessPage, ROLE_HOME } from "@/lib/permissions";
 
 type NavItem = { href: string; label: string; icon: typeof LayoutGrid; badge?: boolean };
 type NavGroup = { title: string; roles: RoleId[]; items: NavItem[] };
 
 const NAV_GROUPS: NavGroup[] = [
+  {title:"Workspace",roles:["operator","depot","planner","commuter"],items:[{href:"/workspace",label:"Dashboard",icon:LayoutGrid}]},
   {
     title: "Control Room",
     roles: ["operator", "depot", "planner"],
     items: [
-      { href: "/", label: "Overview", icon: LayoutGrid },
+      { href: "/operations", label: "Network overview", icon: LayoutGrid },
       { href: "/fleet", label: "Live fleet", icon: Bus },
       { href: "/safety", label: "Safety centre", icon: ShieldCheck, badge: true },
       { href: "/compliance", label: "AIS-140", icon: FileCheck2 },
@@ -48,7 +51,7 @@ const NAV_GROUPS: NavGroup[] = [
   },
 ];
 
-const ALL_NAV = NAV_GROUPS.flatMap((g) => g.items);
+const ALL_NAV: NavItem[] = [...NAV_GROUPS.flatMap(g => g.items), {href:"/account",label:"Account",icon:UserRound}, {href:"/settings",label:"Settings",icon:Settings2}];
 
 const ROLE_META: Record<RoleId, { label: string; abbr: string; sub: string }> = {
   operator: { label: "CCC Operator", abbr: "OP", sub: "Shift B · Pune CCC" },
@@ -59,8 +62,7 @@ const ROLE_META: Record<RoleId, { label: string; abbr: string; sub: string }> = 
 
 export default function Shell({ children }: { children: React.ReactNode }) {
   const path = usePathname();
-  const router = useRouter();
-  const { region, setRegion, regions, connected, kpis, alertFeed, theme, toggleTheme, role, setRole } = useLive();
+  const { region, setRegion, regions, connected, kpis, alertFeed, theme, toggleTheme, role, setRole, roleReady, signedOut, logout } = useLive();
   const [time, setTime] = useState("");
   const [openPath, setOpenPath] = useState<string | null>(null);
   const [dismissedId, setDismissedId] = useState<string | null>(null);
@@ -68,7 +70,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
   const menuOpen = openPath === path;
 
   const isCommuterPage = path.startsWith("/passenger") || path.startsWith("/track");
-  const isOperatorSurface = !isCommuterPage && role !== "commuter";
+  const isOperatorSurface = !isCommuterPage && role === "operator" && roleReady && !signedOut;
   const [openAlerts] = usePoll<Alert[]>(isOperatorSurface ? `/api/alerts?state=${region}&status=open&limit=25` : null, 8000);
 
   useEffect(() => {
@@ -103,9 +105,8 @@ export default function Shell({ children }: { children: React.ReactNode }) {
     return () => { document.body.style.overflow = oldOverflow; document.removeEventListener("keydown", onKey); previous?.focus(); };
   }, [menuOpen]);
 
-  const current = regions.find((r) => r.code === region);
   const currentNav = ALL_NAV.find((n) => (n.href === "/" ? path === "/" : path.startsWith(n.href))) ?? ALL_NAV[0];
-  const visibleGroups = NAV_GROUPS.filter((g) => g.roles.includes(role));
+  const visibleGroups = NAV_GROUPS.map((group) => ({ ...group, items: group.items.filter((item) => canAccessPage(role, item.href)) })).filter((group) => group.items.length > 0);
   const roleInfo = ROLE_META[role];
 
   const openAlertMap = new Map((openAlerts ?? []).map((a) => [a.id, a]));
@@ -120,11 +121,9 @@ export default function Shell({ children }: { children: React.ReactNode }) {
 
   function onRoleChange(next: RoleId) {
     setRole(next);
-    if (next === "commuter" && !path.startsWith("/passenger")) {
-      router.push("/passenger");
-    } else if (next !== "commuter" && path.startsWith("/passenger")) {
-      router.push(next === "depot" ? "/depot" : "/");
-    }
+    setOpenPath(null);
+    // A full navigation also discards previous persona data, open drawers and cached polls.
+    window.location.assign(ROLE_HOME[next]);
   }
 
   const navLinks = (
@@ -172,20 +171,16 @@ export default function Shell({ children }: { children: React.ReactNode }) {
   );
 
   const sidebarFooter = (
-    <div className="border-t border-slate-200/60 p-4 space-y-3">
-      <div className="rounded-xl bg-white/70 p-3 ring-1 ring-slate-900/[0.05]">
-        <div className="flex items-center gap-1.5 text-[11.5px] font-medium text-slate-600">
-          <Sparkles size={13} className="text-blue-500" />
-          Prototype workspace
-        </div>
-        <div className="mt-0.5 text-[11px] text-slate-400">
-          {current ? `Phase ${current.phase} · ${current.depots} depots · ${current.routes} routes` : "All-India network"}
-        </div>
+    <div className="sidebar-account-footer border-t border-slate-200/60 p-4 space-y-3">
+      <div className="account-footer-actions">
+        <a href="/account" aria-label="Account"><UserRound size={17}/><span>Account</span></a>
+        <a href="/settings" aria-label="Settings"><Settings2 size={17}/><span>Settings</span></a>
+        <button onClick={logout} aria-label="Log out"><LogOut size={17}/><span>Log out</span></button>
       </div>
 
       <div className="space-y-1.5 px-0.5">
         <label className="block text-[10px] font-semibold uppercase tracking-[0.09em] text-slate-400">
-          Active persona
+          Demo role · access controlled
           <select
             aria-label="Active persona"
             value={role}
@@ -210,6 +205,8 @@ export default function Shell({ children }: { children: React.ReactNode }) {
       </div>
     </div>
   );
+
+  if (roleReady && (path === "/login" || (signedOut && !path.startsWith("/track/")))) return <LoginScreen/>;
 
   return (
     <div className="flex min-h-screen w-full overflow-x-clip flex-col md:flex-row">
@@ -314,7 +311,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
             ) : (
               <span className="hidden items-center gap-1.5 rounded-full bg-white/85 px-3 py-1.5 text-[12px] font-medium text-slate-600 ring-1 ring-slate-900/[0.06] sm:flex">
                 <span className="h-2 w-2 rounded-full bg-emerald-500" />
-                Live ETA
+                {role === "commuter" ? "Live ETA" : "Workspace ready"}
               </span>
             )}
 
@@ -345,7 +342,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
         </header>
 
         <main className="app-main mx-auto w-full max-w-[1380px] min-w-0 flex-1 px-4 py-5 sm:px-6 sm:py-7">
-          {candidateBanner && (
+          {candidateBanner && path !== "/workspace" && (
             <div
               role="alert"
               className="app-alert glass mb-5 flex flex-wrap items-center gap-3 rounded-2xl border-rose-200 bg-rose-50/85 px-4 py-3 slide-in"
@@ -386,7 +383,15 @@ export default function Shell({ children }: { children: React.ReactNode }) {
             </div>
           )}
 
-          {children}
+          {!roleReady ? <div className="glass rounded-2xl p-6 text-sm" role="status">Loading your workspace…</div>
+            : canAccessPage(role, path) ? <div key={role}>{children}</div>
+            : <section className="glass rounded-2xl p-6 sm:p-10" role="alert">
+                <p className="text-xs font-semibold uppercase tracking-wider text-amber-700">Access restricted</p>
+                <h1 className="mt-3 text-2xl font-semibold text-slate-900">This screen is outside your role.</h1>
+                <p className="mt-3 text-sm text-slate-600">{roleInfo.label} has access to its assigned workspace. Use the persona selector to try another demo role.</p>
+                <a href={ROLE_HOME[role]} className="mt-5 inline-flex min-h-11 items-center rounded-xl bg-blue-600 px-4 text-sm font-semibold text-white">Open {roleInfo.label} workspace</a>
+              </section>}
+
         </main>
 
         <footer className="mx-auto flex w-full max-w-[1380px] flex-wrap items-center justify-between gap-2 px-4 pb-5 pt-2 text-[11px] text-slate-400 sm:px-6">
