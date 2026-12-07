@@ -1,34 +1,105 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { Suspense, useEffect, useMemo, useRef, useState } from "react";
+import { useSearchParams } from "next/navigation";
 import clsx from "clsx";
-import { Bus as BusIcon, Pause, Play, Search, ShieldAlert, Siren, Video } from "lucide-react";
+import { Bus as BusIcon, Download, History, Pause, Play, Repeat, Search, ShieldAlert, Siren, TimerReset, Video } from "lucide-react";
+import { Area, AreaChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import FleetMap from "@/components/FleetMap";
 import BusDrawer from "@/components/BusDrawer";
-import { AdhBadge, Btn, Card, PageHead } from "@/components/ui";
-import { ADH_LABEL, Alert, Bus, inr, num, send } from "@/lib/api";
+import { AdhBadge, Btn, Card, PageHead, Pill } from "@/components/ui";
+import { ADH_LABEL, Alert, Bus, BusLite, CHART_TIP, clock, inr, num, send } from "@/lib/api";
 import { useLive, usePoll } from "@/lib/live";
 import { useRegionGeo } from "@/lib/useRegionGeo";
 
+type ReplayWindow = {
+  count: number; timestamps: string[]; start_ts: string | null; end_ts: string | null;
+  incidents: { id: string; ts: string; bus_id: string; title: string; severity: string }[];
+};
+type ReplayFrame = {
+  index: number; total: number; ts: string | null;
+  buses: BusLite[]; series: { ts: string; spd: number; delay: number; occ: number }[];
+};
+type BunchingIssue = {
+  id: string; kind: string; severity: string; route: string; lead_bus: string; trail_bus: string;
+  stop_id: string; stop_name: string; target_headway_min: number; actual_headway_min: number;
+  action_kind: "HOLD" | "EXPRESS_SKIP" | "SHORT_TURN"; duration_min: number;
+  recommendation: string; predicted_effect: string; active_instruction: string | null;
+};
+type BunchingRes = {
+  issues: BunchingIssue[];
+  summary: { bunched: number; gaps: number; interventions_today: number };
+};
+
 const FILTERS = ["all", "on_time", "late", "depot"] as const;
 
-export default function Fleet() {
+function FleetContent() {
+  const searchParams = useSearchParams();
+  const queryBus = searchParams.get("bus");
+  const queryDrawer = searchParams.get("drawer") === "1";
+
   const { region, buses: liveBuses, pushAlert } = useLive();
   const { routes, stops, view } = useRegionGeo();
   const [paused, setPaused] = useState(false);
+  const [pausedSnapshot, setPausedSnapshot] = useState<{ buses: Bus[]; mapBuses: BusLite[] } | null>(null);
   const [busesRaw] = usePoll<Bus[]>(`/api/buses?state=${region}`, paused ? 0 : 3000);
-  const [snapshot, setSnapshot] = useState<Bus[]>([]);
   const [q, setQ] = useState("");
   const [f, setF] = useState<string>("all");
   const [sel, setSel] = useState<string | null>(null);
+  const [focusCoords, setFocusCoords] = useState<[number, number] | null>(null);
   const [drawerOpen, setDrawerOpen] = useState(false);
-  const [toast, setToast] = useState("");
+  const [toast, setToast] = useState<{ msg: string; err?: boolean } | null>(null);
+  const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const handledQuery = useRef<string>("");
+
+  const [replayMode, setReplayMode] = useState(false);
+  const [replayIdx, setReplayIdx] = useState(0);
+  const [replayPlaying, setReplayPlaying] = useState(false);
+  const [replaySpeed, setReplaySpeed] = useState<1 | 2 | 4 | 8>(2);
+  const [replayWin] = usePoll<ReplayWindow>(replayMode ? `/api/replay/window?state=${region}` : null, 15000);
+  const maxReplayIdx = Math.max(0, (replayWin?.count ?? 1) - 1);
+  const clampedReplayIdx = Math.min(replayIdx, maxReplayIdx);
+  const [replayFrame] = usePoll<ReplayFrame>(
+    replayMode ? `/api/replay/frame?state=${region}&index=${clampedReplayIdx}${sel ? `&bus_id=${encodeURIComponent(sel)}` : ""}` : null,
+    0,
+  );
+  const [bunching, reloadBunching] = usePoll<BunchingRes>(`/api/bunching?state=${region}`, 5000);
 
   useEffect(() => {
-    if (busesRaw && !paused) setSnapshot(busesRaw);
-  }, [busesRaw, paused]);
+    if (!replayMode || !replayPlaying || maxReplayIdx <= 0) return;
+    const stepMs = Math.max(180, Math.round(900 / replaySpeed));
+    const id = setInterval(() => {
+      setReplayIdx((cur) => (cur >= maxReplayIdx ? 0 : cur + 1));
+    }, stepMs);
+    return () => clearInterval(id);
+  }, [replayMode, replayPlaying, replaySpeed, maxReplayIdx]);
 
-  const buses = snapshot.length ? snapshot : (busesRaw ?? []);
+  useEffect(() => () => {
+    if (toastTimer.current) clearTimeout(toastTimer.current);
+  }, []);
+
+  const buses = useMemo(
+    () => (paused && pausedSnapshot ? pausedSnapshot.buses : (busesRaw ?? [])),
+    [paused, pausedSnapshot, busesRaw],
+  );
+  const mapBuses = paused && pausedSnapshot ? pausedSnapshot.mapBuses : liveBuses;
+
+  useEffect(() => {
+    if (!queryBus) return;
+    const key = `${queryBus}|${queryDrawer ? "1" : "0"}`;
+    if (handledQuery.current === key) return;
+    const target = buses.find((b) => b.id === queryBus);
+    if (!target) return;
+    handledQuery.current = key;
+    const raf = requestAnimationFrame(() => {
+      setSel(target.id);
+      setFocusCoords([target.lat, target.lng]);
+      setF("all");
+      setQ("");
+      if (queryDrawer) setDrawerOpen(true);
+    });
+    return () => cancelAnimationFrame(raf);
+  }, [queryBus, queryDrawer, buses]);
 
   const list = useMemo(() => {
     let x = buses;
@@ -40,13 +111,30 @@ export default function Fleet() {
     return [...x].sort((a, b) => b.delay - a.delay);
   }, [buses, f, q]);
 
-  useEffect(() => {
-    if (list.length && (!sel || !list.some((b) => b.id === sel))) {
-      setSel(list[0].id);
-    }
-  }, [list, sel]);
+  const activeSel = list.some((b) => b.id === sel) ? sel : (list[0]?.id ?? null);
+  const activeBus = buses.find((b) => b.id === activeSel) ?? null;
 
-  const activeBus = buses.find((b) => b.id === sel) ?? null;
+  function pickBus(id: string) {
+    setSel(id);
+    const target = buses.find((b) => b.id === id);
+    if (target) setFocusCoords([target.lat, target.lng]);
+  }
+
+  function togglePause() {
+    if (paused) {
+      setPaused(false);
+      setPausedSnapshot(null);
+    } else {
+      setPausedSnapshot({ buses: busesRaw ?? [], mapBuses: liveBuses });
+      setPaused(true);
+    }
+  }
+
+  function showToast(msg: string, err = false) {
+    setToast({ msg, err });
+    if (toastTimer.current) clearTimeout(toastTimer.current);
+    toastTimer.current = setTimeout(() => setToast(null), 3500);
+  }
 
   const routeStats = useMemo(() => {
     const m: Record<string, { route: string; name: string; n: number; onTime: number; load: number; late: number }> = {};
@@ -62,10 +150,44 @@ export default function Fleet() {
 
   async function triggerEvent(kind: string) {
     if (!activeBus) return;
-    const a = await send<Alert>(`/api/buses/${activeBus.id}/trigger`, { kind });
-    pushAlert(a);
-    setToast(`${a.title} raised for ${activeBus.id}`);
-    setTimeout(() => setToast(""), 3000);
+    try {
+      const a = await send<Alert>(`/api/buses/${activeBus.id}/trigger`, { kind });
+      pushAlert(a);
+      showToast(`${a.title} raised for ${activeBus.id}`);
+    } catch (e) {
+      showToast(e instanceof Error ? e.message : "Failed to trigger event", true);
+    }
+  }
+
+  async function applyBunching(issue: BunchingIssue, kind: "HOLD" | "EXPRESS_SKIP" | "SHORT_TURN" = issue.action_kind) {
+    try {
+      const res = await send<{ instruction: string }>("/api/bunching/action", {
+        bus_id: issue.trail_bus, kind, stop_id: issue.stop_id, duration_min: issue.duration_min || 4,
+      });
+      showToast(`Sent to ${issue.trail_bus}: ${res.instruction}`);
+      reloadBunching();
+    } catch (e) {
+      showToast(e instanceof Error ? e.message : "Failed to dispatch headway action", true);
+    }
+  }
+
+  function exportReplayReport() {
+    if (!replayFrame) return;
+    const payload = {
+      exported_at: new Date().toISOString(),
+      state: region,
+      replay_timestamp: replayFrame.ts,
+      selected_bus: activeSel,
+      bus_speed_series: replayFrame.series,
+      incidents_in_window: replayWin?.incidents ?? [],
+    };
+    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `fleet_replay_${region.toLowerCase()}.json`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(url), 5000);
   }
 
   return (
@@ -73,12 +195,27 @@ export default function Fleet() {
       <PageHead
         eyebrow="Fleet intelligence"
         title="Every bus, in view."
-        sub="Follow journeys, understand delays, and keep operations moving across every AIS-140 tracked vehicle."
+        sub="Follow journeys, rewind historical telemetry, and fix route bunching across every AIS-140 tracked vehicle."
         right={
-          <Btn onClick={() => setPaused((p) => !p)} className="w-full sm:w-auto">
-            {paused ? <Play size={14} /> : <Pause size={14} />}
-            {paused ? "Resume GPS" : "Pause GPS"}
-          </Btn>
+          <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row">
+            <Btn
+              onClick={() => {
+                setReplayMode((v) => !v);
+                setReplayPlaying(false);
+                setReplayIdx(0);
+              }}
+              tone={replayMode ? "primary" : "default"}
+              className="w-full sm:w-auto"
+            >
+              <History size={14} /> {replayMode ? "Exit replay" : "Replay past"}
+            </Btn>
+            {!replayMode && (
+              <Btn onClick={togglePause} className="w-full sm:w-auto">
+                {paused ? <Play size={14} /> : <Pause size={14} />}
+                {paused ? "Resume GPS" : "Pause GPS"}
+              </Btn>
+            )}
+          </div>
         }
       />
 
@@ -115,11 +252,11 @@ export default function Fleet() {
 
           <ul className="min-h-0 flex-1 divide-y divide-slate-900/[0.04] overflow-y-auto p-1.5">
             {list.map((b) => {
-              const active = sel === b.id;
+              const active = activeSel === b.id;
               return (
                 <li key={b.id}>
                   <button
-                    onClick={() => setSel(b.id)}
+                    onClick={() => pickBus(b.id)}
                     className={clsx(
                       "flex w-full cursor-pointer items-center justify-between gap-2.5 rounded-xl px-3 py-2.5 text-left transition-colors",
                       active ? "bg-blue-50/90 ring-1 ring-blue-200/80" : "hover:bg-slate-900/[0.03]",
@@ -145,24 +282,84 @@ export default function Fleet() {
           </div>
         </aside>
 
-        {/* Right Map + Selected Vehicle Card */}
+        {/* Right Map + Replay Scrubber + Selected Vehicle Card */}
         <div className="order-1 min-w-0 space-y-4 lg:order-2">
+          {replayMode && (
+            <Card className="slide-in space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2">
+                  <Btn tone="primary" onClick={() => setReplayPlaying((p) => !p)}>
+                    {replayPlaying ? <Pause size={14} /> : <Play size={14} />}
+                    {replayPlaying ? "Pause" : "Play"}
+                  </Btn>
+                  {([1, 2, 4, 8] as const).map((sp) => (
+                    <button key={sp} type="button" onClick={() => setReplaySpeed(sp)}
+                      className={clsx("min-h-8 cursor-pointer rounded-lg px-2.5 text-[11.5px] font-semibold",
+                        replaySpeed === sp ? "bg-slate-900 text-white" : "bg-slate-100 text-slate-600")}>
+                      {sp}x
+                    </button>
+                  ))}
+                </div>
+                <div className="flex items-center gap-2">
+                  <span className="font-mono text-[12px] font-semibold text-slate-800">
+                    {replayFrame?.ts ? `${clock(replayFrame.ts)} IST` : "Loading…"}
+                  </span>
+                  <Btn onClick={exportReplayReport}><Download size={13} /> Replay report</Btn>
+                </div>
+              </div>
+              <input
+                type="range"
+                aria-label="Replay timeline slider"
+                min={0}
+                max={maxReplayIdx}
+                value={clampedReplayIdx}
+                onChange={(e) => { setReplayPlaying(false); setReplayIdx(Number(e.target.value)); }}
+                className="w-full cursor-pointer accent-blue-600"
+              />
+              {!!replayWin?.incidents.length && (
+                <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+                  <span className="text-slate-400">Incident markers:</span>
+                  {replayWin.incidents.slice(0, 5).map((inc) => (
+                    <button key={inc.id} type="button"
+                      onClick={() => { pickBus(inc.bus_id); setReplayIdx(Math.max(0, maxReplayIdx - 8)); setReplayPlaying(false); }}
+                      className="cursor-pointer rounded-full bg-rose-50 px-2 py-0.5 font-medium text-rose-700 hover:bg-rose-100">
+                      {inc.bus_id} · {inc.title} ({clock(inc.ts)})
+                    </button>
+                  ))}
+                </div>
+              )}
+              {!!replayFrame?.series.length && (
+                <div className="h-28 pt-1">
+                  <ResponsiveContainer>
+                    <AreaChart data={replayFrame.series}>
+                      <CartesianGrid stroke="var(--chart-grid)" vertical={false} />
+                      <XAxis dataKey="ts" tick={{ fill: "#64748b", fontSize: 10 }} axisLine={false} tickLine={false} />
+                      <YAxis tick={{ fill: "#64748b", fontSize: 10 }} axisLine={false} tickLine={false} width={36} unit=" km/h" />
+                      <Tooltip {...CHART_TIP} />
+                      <Area dataKey="spd" stroke="#2563eb" fill="rgba(37,99,235,0.16)" strokeWidth={2} />
+                    </AreaChart>
+                  </ResponsiveContainer>
+                </div>
+              )}
+            </Card>
+          )}
+
           <div className="glass relative h-[260px] sm:h-[350px] overflow-hidden rounded-2xl p-1.5">
             <div className="relative h-full w-full overflow-hidden rounded-[14px]">
               <FleetMap
-                buses={liveBuses}
+                buses={replayMode && replayFrame ? replayFrame.buses : mapBuses}
                 routes={routes}
                 stops={stops}
-                selected={sel}
-                onSelect={(id) => setSel(id)}
+                selected={activeSel}
+                onSelect={pickBus}
                 center={view.center}
                 zoom={view.zoom}
-                focus={activeBus ? [activeBus.lat, activeBus.lng] : null}
+                focus={focusCoords}
                 className="absolute inset-0"
               />
               <div className="glass absolute left-3 top-3 flex items-center gap-2 rounded-full px-3 py-1 text-[11.5px] font-medium text-slate-700">
-                <span className="h-2 w-2 rounded-full bg-emerald-500" />
-                Live GPS telemetry
+                <span className={clsx("h-2 w-2 rounded-full", replayMode ? "bg-amber-500" : paused ? "bg-slate-400" : "bg-emerald-500")} />
+                {replayMode ? `Replay · ${replayFrame?.ts ? clock(replayFrame.ts) : "…"} IST` : paused ? "GPS paused" : "Live GPS telemetry"}
               </div>
             </div>
           </div>
@@ -206,8 +403,9 @@ export default function Fleet() {
               </div>
 
               {toast && (
-                <div className="mt-3 rounded-xl bg-blue-50 px-3 py-2 text-[12px] font-medium text-blue-700 ring-1 ring-blue-200/70 slide-in">
-                  {toast}
+                <div className={clsx("mt-3 rounded-xl px-3 py-2 text-[12px] font-medium ring-1 slide-in",
+                  toast.err ? "bg-rose-50 text-rose-700 ring-rose-200/80" : "bg-blue-50 text-blue-700 ring-blue-200/70")}>
+                  {toast.msg}
                 </div>
               )}
 
@@ -223,6 +421,34 @@ export default function Fleet() {
           )}
         </div>
       </div>
+
+      {/* Bunching & Headway Control (#8) */}
+      {!!bunching?.issues.length && (
+        <Card
+          title={`Live headway & bunching interventions (${bunching.issues.length})`}
+          subtitle="Recommended schedule holds, express skips & short-turns calculated from #1 timetable headways"
+        >
+          <div className="grid gap-3 md:grid-cols-2 lg:grid-cols-3">
+            {bunching.issues.slice(0, 6).map((iss) => (
+              <div key={iss.id} className="glass-soft rounded-xl p-3.5 space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <Pill tone={iss.severity === "critical" ? "bad" : iss.severity === "high" ? "warn" : "info"}>{iss.kind}</Pill>
+                  <span className="font-mono text-[11px] text-slate-500">{iss.actual_headway_min}m / {iss.target_headway_min}m</span>
+                </div>
+                <div className="text-[13px] font-semibold text-slate-900">{iss.recommendation}</div>
+                <div className="text-[11.5px] text-slate-500">{iss.predicted_effect}</div>
+                <div className="flex flex-wrap gap-1.5 pt-1">
+                  <Btn tone="primary" onClick={() => applyBunching(iss)}>
+                    <TimerReset size={13} /> {iss.action_kind === "HOLD" ? `Hold ${iss.duration_min}m` : "Express"}
+                  </Btn>
+                  <Btn onClick={() => applyBunching(iss, "SHORT_TURN")}><Repeat size={13} /> Short-turn</Btn>
+                  <Btn tone="ghost" onClick={() => pickBus(iss.trail_bus)}>Focus</Btn>
+                </div>
+              </div>
+            ))}
+          </div>
+        </Card>
+      )}
 
       {/* Route Adherence Summary */}
       <Card title="Route adherence summary" subtitle="Live on-time percentage and average occupancy by corridor" pad={false}>
@@ -249,13 +475,21 @@ export default function Fleet() {
         </div>
       </Card>
 
-      {drawerOpen && sel && (
+      {drawerOpen && activeSel && (
         <div className="fixed inset-0 z-50 flex items-end justify-end bg-slate-900/25 backdrop-blur-xs sm:items-stretch">
           <div className="glass h-[88vh] w-full rounded-t-2xl shadow-2xl sm:h-full sm:max-w-[420px] sm:rounded-l-2xl sm:rounded-tr-none">
-            <BusDrawer id={sel} onClose={() => setDrawerOpen(false)} />
+            <BusDrawer id={activeSel} onClose={() => setDrawerOpen(false)} />
           </div>
         </div>
       )}
     </div>
+  );
+}
+
+export default function Fleet() {
+  return (
+    <Suspense fallback={<div className="p-6 text-[13px] text-slate-400">Loading live fleet…</div>}>
+      <FleetContent />
+    </Suspense>
   );
 }

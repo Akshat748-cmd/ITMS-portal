@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Script from "next/script";
 import { Suspense } from "react";
 import { Inter, JetBrains_Mono } from "next/font/google";
 import "maplibre-gl/dist/maplibre-gl.css";
@@ -16,13 +17,17 @@ export const metadata: Metadata = {
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    <html lang="en" className={`${inter.variable} ${mono.variable} antialiased`}>
+    // Extensions and the saved-theme initializer can alter root attributes before hydration.
+    <html lang="en" className={`${inter.variable} ${mono.variable} antialiased`} suppressHydrationWarning>
+      <head>
+        <Script strategy="beforeInteractive" id="theme-init" dangerouslySetInnerHTML={{ __html: 'try{document.documentElement.classList.toggle("dark",localStorage.getItem("itms-theme")==="dark")}catch{}' }} />
+      </head>
       <body>
-        <LiveProvider>
-          <Shell>
-            <Suspense fallback={<div className="p-6 text-[13px] text-mute">Loading…</div>}>{children}</Suspense>
-          </Shell>
-        </LiveProvider>
+        <Suspense fallback={<div className="p-6 text-[13px] text-mute">Loading…</div>}>
+          <LiveProvider>
+            <Shell>{children}</Shell>
+          </LiveProvider>
+        </Suspense>
       </body>
     </html>
   );

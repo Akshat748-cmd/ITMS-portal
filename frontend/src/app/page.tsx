@@ -2,43 +2,42 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { AlertTriangle, ArrowRight, ChevronRight, MapPin, ShieldCheck, Siren, Ticket, Waypoints } from "lucide-react";
+import { AlertTriangle, ArrowRight, ChevronRight, CloudRain, MapPin, Megaphone, ShieldCheck, Sparkles, Ticket, Waypoints } from "lucide-react";
 import FleetMap from "@/components/FleetMap";
 import BusDrawer from "@/components/BusDrawer";
-import { Btn, PageHead, Stat } from "@/components/ui";
-import { Alert, inr, num } from "@/lib/api";
+import { Btn, Card, PageHead, Pill, Stat } from "@/components/ui";
+import { Alert, inr, num, send } from "@/lib/api";
 import { useLive, usePoll } from "@/lib/live";
 import { useRegionGeo } from "@/lib/useRegionGeo";
 
+type BriefingRes = { bullets: string[]; top_route: string; worst_route: string; top_leak_bus: string | null };
+type WeatherZone = { id: string; name: string; severity: string; kind: string; routes: string[]; diversion: string; active: boolean; coords: [number, number][]; affected_buses: number };
+
 export default function CommandCentre() {
-  const { region, regions, buses, kpis, alertFeed } = useLive();
+  const { region, regions, buses, kpis } = useLive();
   const { routes, stops, view } = useRegionGeo();
-  const [alerts] = usePoll<Alert[]>(`/api/alerts?state=${region}&limit=50`, 4000);
+  const [alerts] = usePoll<Alert[]>(`/api/alerts?state=${region}&status=open&limit=200`, 4000);
+  const [briefing] = usePoll<BriefingRes>(`/api/briefing?state=${region}`, 15000);
+  const [weather, reloadWeather] = usePoll<WeatherZone[]>(`/api/weather?state=${region}`, 12000);
+  const [showWeather, setShowWeather] = useState(true);
+  const [wxNote, setWxNote] = useState("");
   const [selected, setSelected] = useState<string | null>(null);
-  const [focus, setFocus] = useState<[number, number] | null>(null);
-  const [banner, setBanner] = useState<Alert | null>(null);
   const [todayLabel, setTodayLabel] = useState("");
 
   useEffect(() => {
-    setTodayLabel(new Date().toLocaleDateString("en-IN", { weekday: "long", day: "numeric", month: "long", timeZone: "Asia/Kolkata" }));
+    const id = requestAnimationFrame(() => {
+      setTodayLabel(new Date().toLocaleDateString("en-IN", { weekday: "long", day: "numeric", month: "long", timeZone: "Asia/Kolkata" }));
+    });
+    return () => cancelAnimationFrame(id);
   }, []);
 
   useEffect(() => {
-    const crit = alertFeed.find((a) => a.severity === "critical" && a.status === "new");
-    if (crit && crit.id !== banner?.id && Date.now() - new Date(crit.ts).getTime() < 20000) {
-      setBanner(crit);
-    }
-  }, [alertFeed]); // eslint-disable-line react-hooks/exhaustive-deps
-
-  useEffect(() => setSelected(null), [region]);
+    const id = requestAnimationFrame(() => setSelected(null));
+    return () => cancelAnimationFrame(id);
+  }, [region]);
 
   const regionName = regions.find((r) => r.code === region)?.name ?? "All India";
   const criticalOpen = (alerts ?? []).filter((a) => a.status !== "closed" && (a.severity === "critical" || a.severity === "high"));
-
-  function locate(id: string, lat: number, lng: number) {
-    setSelected(id);
-    setFocus([lat, lng]);
-  }
 
   return (
     <div className="space-y-6">
@@ -55,18 +54,6 @@ export default function CommandCentre() {
           </Link>
         }
       />
-
-      {banner && (
-        <div role="alert" className="glass flex flex-wrap items-center gap-3 rounded-2xl border-rose-200 bg-rose-50/85 px-4 py-3 slide-in">
-          <span className="grid h-9 w-9 place-items-center rounded-xl bg-rose-600 text-white pulse-red"><Siren size={18} /></span>
-          <div className="min-w-0 flex-1">
-            <div className="text-[13.5px] font-semibold text-rose-950">{banner.title} · {banner.bus_id} ({banner.reg})</div>
-            <div className="text-[12px] text-rose-700">{banner.detail} · Route {banner.route} · forwarded to ERSS 112</div>
-          </div>
-          <Btn tone="danger" onClick={() => locate(banner.bus_id, banner.lat, banner.lng)}>Open live video</Btn>
-          <Btn tone="ghost" onClick={() => setBanner(null)}>Dismiss</Btn>
-        </div>
-      )}
 
       {/* 3 Clean Primary KPIs */}
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-3 sm:gap-4">
@@ -101,7 +88,7 @@ export default function CommandCentre() {
               onSelect={(id) => setSelected(id)}
               center={view.center}
               zoom={view.zoom}
-              focus={focus}
+              zones={showWeather ? (weather ?? []).filter((z) => z.active) : []}
               className="absolute inset-0"
             />
             <div className="glass absolute left-2.5 top-2.5 sm:left-3 sm:top-3 flex max-w-[calc(100%-60px)] items-center gap-2 rounded-xl px-2.5 py-1.5 sm:px-3 sm:py-2 text-[11.5px] sm:text-[12px]">
@@ -118,6 +105,14 @@ export default function CommandCentre() {
                 <div className="truncate text-[10.5px] sm:text-[11px] text-slate-500">Live operations across {regionName}</div>
               </div>
             </div>
+            <button
+              type="button"
+              onClick={() => setShowWeather((v) => !v)}
+              className="glass absolute right-2.5 bottom-2.5 sm:right-3 sm:bottom-3 flex cursor-pointer items-center gap-1.5 rounded-full px-3 py-1.5 text-[11px] font-medium text-slate-700"
+            >
+              <CloudRain size={13} className="text-amber-600" />
+              {showWeather ? "Hide weather" : "Weather layer"}
+            </button>
           </div>
         </div>
 
@@ -127,6 +122,54 @@ export default function CommandCentre() {
               <BusDrawer id={selected} onClose={() => setSelected(null)} />
             </aside>
           </div>
+        )}
+      </div>
+
+      {/* Morning Briefing (#12) + Weather & Road Alerts (#23) */}
+      <div className="grid gap-4 lg:grid-cols-2">
+        {briefing && (
+          <Card
+            title={<span><Sparkles size={14} className="inline mr-1.5 text-blue-600" />Morning operations briefing (#12)</span>}
+            action={<Link href="/reports" className="text-[12px] font-medium text-blue-600 hover:underline">Full MD reports →</Link>}
+          >
+            <ul className="space-y-1.5 text-[12.5px] text-slate-600">
+              {briefing.bullets.map((b, i) => (
+                <li key={i} className="flex items-start gap-2">
+                  <span className="mt-1.5 h-1.5 w-1.5 rounded-full bg-blue-500 shrink-0" />
+                  <span>{b}</span>
+                </li>
+              ))}
+            </ul>
+          </Card>
+        )}
+
+        {!!weather?.length && (
+          <Card title={<span><CloudRain size={14} className="inline mr-1.5 text-amber-600" />Weather &amp; ghat hazards (#23)</span>}>
+            {wxNote && <div className="mb-2 rounded-lg bg-blue-50 px-2.5 py-1.5 text-[11.5px] font-medium text-blue-700">{wxNote}</div>}
+            <div className="space-y-2">
+              {weather.slice(0, 3).map((z) => (
+                <div key={z.id} className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-slate-50/90 px-3 py-2 text-[12px]">
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center gap-1.5 font-semibold text-slate-900">
+                      <span>{z.name}</span>
+                      <Pill tone={z.active ? (z.severity === "High" ? "bad" : "warn") : "mute"}>{z.active ? z.severity : "Clear"}</Pill>
+                    </div>
+                    <div className="truncate text-[11px] text-slate-500">{z.kind} · {z.affected_buses} buses on {z.routes.join(", ")}</div>
+                  </div>
+                  <div className="flex gap-1.5">
+                    <Btn onClick={() => send(`/api/weather/${z.id}/toggle`, { push_broadcast: false }).then(reloadWeather)}>
+                      {z.active ? "Disable" : "Activate"}
+                    </Btn>
+                    <Btn tone="primary" onClick={async () => {
+                      await send(`/api/weather/${z.id}/toggle`, { push_broadcast: true });
+                      setWxNote(`Pushed multi-channel #22 broadcast for ${z.name}.`);
+                      reloadWeather();
+                    }}><Megaphone size={12} /> Broadcast</Btn>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </Card>
         )}
       </div>
 

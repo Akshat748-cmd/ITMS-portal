@@ -3,61 +3,96 @@
 import { useEffect, useMemo, useState } from "react";
 import clsx from "clsx";
 import { Area, AreaChart, CartesianGrid, Cell, Pie, PieChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
-import { Banknote, CreditCard, Info, Printer, QrCode, Smartphone, Ticket as TicketIcon } from "lucide-react";
+import {
+  Banknote, CheckCircle2, CreditCard, Download, Info, Printer, QrCode, Search, ShieldAlert, Smartphone, Ticket as TicketIcon,
+} from "lucide-react";
 import { Btn, Card, Notice, PageHead, Pill, Stat, td, th } from "@/components/ui";
-import { Ticket, clock, inr, num, send } from "@/lib/api";
+import { API, CHART_TIP, Ticket, clock, estimateFare, inr, istDateTime, istHour, num, send } from "@/lib/api";
 import { useLive, usePoll } from "@/lib/live";
 import { useRegionGeo } from "@/lib/useRegionGeo";
 
 type Rev = {
-  total: number; modes: { mode: string; amount: number }[]; hourly: { hour: string; amount: number }[];
+  total: number; gross_total?: number; discount_total?: number;
+  modes: { mode: string; amount: number }[];
+  channels?: { channel: string; amount: number }[];
+  hourly: { hour: string; amount: number }[];
   routes: { route: string; name: string; revenue: number; pax: number; apc: number; km: number; epkm: number; leakage_pct: number; cls: string }[];
   reconciliation: { depot: string; name: string; etim_cash: number; remitted_cash: number; cash_diff: number; digital_expected: number; bank_settled: number; digital_diff: number; status: string }[];
   waybills: { bus: string; conductor: string; route: string; tickets: number; cash: number; digital: number; status: string }[];
   recent: Ticket[];
 };
 
+type ConcessionScheme = {
+  id: string; name: string; category: string; discount_pct: number; requires_ncmc: boolean;
+  active: boolean; policy_note: string; tickets_pax: number; gross: number; forgone: number; net: number;
+};
+type ConcessionsRes = {
+  schemes: ConcessionScheme[];
+  summary: { gross_value: number; claimable_forgone: number; net_collected: number; misuse_flags: number };
+  misuse: { kind: string; target: string; detail: string; severity: string }[];
+  concession_tickets: Ticket[];
+};
+type InspectorTarget = {
+  bus_id: string; reg: string; route: string; depot: string; conductor: string;
+  risk_score: number; leak_pct: number; apc: number; tickets: number; reasons: string[];
+};
+type InspectorsRes = {
+  targets: InspectorTarget[];
+  logs: { id: string; ts: string; bus_id: string; route: string; conductor: string; finding: string; shortage_inr: number; inspector: string; note: string }[];
+};
+
 const MODE_COLOR: Record<string, string> = { Cash: "#64748b", UPI: "#2563eb", NCMC: "#0ea5e9", Pass: "#8b5cf6", "App QR": "#10b981" };
 const ROUTE_BAR_COLORS = ["bg-blue-500", "bg-emerald-500", "bg-violet-500", "bg-sky-500", "bg-amber-500"];
-const tip = {
-  contentStyle: { background: "rgba(255,255,255,0.95)", border: "1px solid rgba(15,23,42,0.08)", borderRadius: 12, fontSize: 12, color: "#0f172a" },
-  labelStyle: { color: "#64748b" },
-};
 
 function Etim({ onIssued }: { onIssued: (t: Ticket) => void }) {
   const { buses } = useLive();
   const { routes, stops } = useRegionGeo();
   const running = useMemo(() => buses.filter((b) => b.st === "running").sort((a, b) => a.id.localeCompare(b.id)), [buses]);
+  const stopLookup = useMemo(() => new Map(stops.map((s) => [s.id, s])), [stops]);
   const [busId, setBusId] = useState("");
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
   const [mode, setMode] = useState("Cash");
+  const [concessionId, setConcessionId] = useState("GEN");
+  const [cardId, setCardId] = useState("");
+  const [age, setAge] = useState("");
+  const [eligible, setEligible] = useState(false);
   const [pax, setPax] = useState(1);
   const [last, setLast] = useState<Ticket | null>(null);
   const [err, setErr] = useState("");
 
-  useEffect(() => {
-    if (!busId && running.length) setBusId(running[0].id);
-  }, [running, busId]);
-  const bus = running.find((b) => b.id === busId) ?? buses.find((b) => b.id === busId);
+  const activeBusId = running.some((b) => b.id === busId) ? busId : (running[0]?.id ?? "");
+  const bus = running.find((b) => b.id === activeBusId) ?? buses.find((b) => b.id === activeBusId);
   const route = routes.find((r) => r.code === bus?.route);
-  const name = (id: string) => stops.find((s) => s.id === id)?.name ?? id;
+  const name = (id: string) => stopLookup.get(id)?.name ?? id;
 
-  useEffect(() => {
-    if (route) {
-      setFrom(route.stops[0]);
-      setTo(route.stops[route.stops.length - 1]);
-    }
-  }, [route?.code]); // eslint-disable-line react-hooks/exhaustive-deps
+  const activeFrom = route && route.stops.includes(from) ? from : (route?.stops[0] ?? "");
+  const activeTo = route && route.stops.includes(to) ? to : (route?.stops[route.stops.length - 1] ?? "");
+  const basePreview = bus && route && activeFrom && activeTo && activeFrom !== activeTo
+    ? estimateFare(bus.cls, route.stops, stopLookup, activeFrom, activeTo, pax, mode)
+    : null;
+  const discPct = concessionId === "SR75" ? 100 : concessionId === "STUDENT" ? 67 : (concessionId === "MAHILA" || concessionId === "SR65") ? 50 : 0;
+  const preview = basePreview && mode !== "Pass" ? {
+    ...basePreview,
+    fare: discPct === 100 ? 0 : Math.round((basePreview.fare * (100 - discPct) / 100) / 5) * 5,
+    amount: (discPct === 100 ? 0 : Math.round((basePreview.fare * (100 - discPct) / 100) / 5) * 5) * pax,
+  } : basePreview;
 
   async function issue() {
+    if (!activeBusId || !activeFrom || !activeTo) {
+      setErr("Select a running bus and stops first.");
+      return;
+    }
     setErr("");
     try {
-      const t = await send<Ticket>("/api/tickets", { bus_id: busId, from_stop: from, to_stop: to, mode, pax });
+      const t = await send<Ticket>("/api/tickets", {
+        bus_id: activeBusId, from_stop: activeFrom, to_stop: activeTo, mode, pax,
+        channel: "ETIM", concession_id: concessionId, card_id: cardId.trim() || undefined, age: age ? Number(age) : undefined, eligibility_confirmed: eligible,
+      });
       setLast(t);
       onIssued(t);
-    } catch {
-      setErr("Pick two different stops on this route.");
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : "Pick two different stops on this route.");
     }
   }
 
@@ -66,18 +101,18 @@ function Etim({ onIssued }: { onIssued: (t: Ticket) => void }) {
     <div className="space-y-4">
       <div className="space-y-3">
         <label className="block text-[12px] font-medium text-slate-500">Assigned bus
-          <select className={field} value={busId} onChange={(e) => setBusId(e.target.value)}>
+          <select className={field} value={activeBusId} onChange={(e) => { setBusId(e.target.value); setFrom(""); setTo(""); setErr(""); }}>
             {running.map((b) => <option key={b.id} value={b.id}>{b.id} · {b.cls}</option>)}
           </select>
         </label>
         <div className="grid grid-cols-2 gap-3">
           <label className="block text-[12px] font-medium text-slate-500">Boarding stop
-            <select className={field} value={from} onChange={(e) => setFrom(e.target.value)}>
+            <select className={field} value={activeFrom} onChange={(e) => { setFrom(e.target.value); setErr(""); }}>
               {route?.stops.map((s) => <option key={s} value={s}>{name(s)}</option>)}
             </select>
           </label>
           <label className="block text-[12px] font-medium text-slate-500">Destination
-            <select className={field} value={to} onChange={(e) => setTo(e.target.value)}>
+            <select className={field} value={activeTo} onChange={(e) => { setTo(e.target.value); setErr(""); }}>
               {route?.stops.map((s) => <option key={s} value={s}>{name(s)}</option>)}
             </select>
           </label>
@@ -102,8 +137,33 @@ function Etim({ onIssued }: { onIssued: (t: Ticket) => void }) {
             ))}
           </div>
         </div>
+        <div className="grid grid-cols-2 gap-3">
+          <label className="block text-[12px] font-medium text-slate-500">Concession scheme
+            <select className={field} value={concessionId} onChange={(e) => setConcessionId(e.target.value)}>
+              <option value="GEN">General Full Fare</option>
+              <option value="MAHILA">Mahila Sanman (50%)</option>
+              <option value="SR65">Senior 65–75 (50%)</option>
+              <option value="SR75">Amrit Senior 75+ (Free)</option>
+              <option value="STUDENT">Student Pass (67%)</option>
+            </select>
+          </label>
+          <label className="block text-[12px] font-medium text-slate-500">NCMC / Card ID (opt)
+            <input className={field} value={cardId} onChange={(e) => setCardId(e.target.value)} placeholder="e.g. NCMC-4402" />
+          </label>
+        </div>
+        {concessionId !== "GEN" && <div className="grid gap-2"><label className="text-sm">Passenger age (required for senior schemes)<input type="number" min="0" max="120" value={age} onChange={(e) => setAge(e.target.value)} className={field} /></label><label className="flex min-h-11 items-center gap-2 text-sm"><input type="checkbox" checked={eligible} onChange={(e) => setEligible(e.target.checked)} />I checked eligibility / ID for this concession (demo)</label></div>}
+        {preview ? (
+          <div className="flex items-center justify-between rounded-xl bg-slate-100/80 px-3 py-2 text-[12px] text-slate-600">
+            <span>Est. fare · {preview.km} km · {pax} pax</span>
+            <span className="font-semibold tabular text-slate-900">
+              {mode === "Pass" ? "Pass (₹0)" : `${inr(preview.amount, false)} (${inr(preview.fare, false)} × ${pax})`}
+            </span>
+          </div>
+        ) : (
+          <div className="text-[11.5px] text-amber-600">Pick two different stops to calculate fare.</div>
+        )}
         {err && <div className="text-[12px] text-rose-600">{err}</div>}
-        <Btn tone="primary" className="w-full min-h-11" onClick={issue}><Printer size={15} /> Create ticket</Btn>
+        <Btn tone="primary" className="w-full min-h-11" onClick={issue} disabled={!preview}><Printer size={15} /> Create ticket</Btn>
       </div>
 
       {last && (
@@ -124,7 +184,15 @@ export default function Ticketing() {
   const { region, ticketFeed } = useLive();
   const [rev, reload] = usePoll<Rev>(`/api/revenue?state=${region}`, 6000);
   const [mine, setMine] = useState<Ticket[]>([]);
-  const [tab, setTab] = useState<"ledger" | "analytics" | "conductor">("ledger");
+  const [tab, setTab] = useState<"ledger" | "analytics" | "concessions" | "inspectors" | "conductor">("ledger");
+  const [conc, reloadConc] = usePoll<ConcessionsRes>(tab === "concessions" ? `/api/concessions?state=${region}` : null, 8000);
+  const [insp, reloadInsp] = usePoll<InspectorsRes>(tab === "inspectors" ? `/api/inspectors?state=${region}` : null, 8000);
+  const [qrInput, setQrInput] = useState("");
+  const [qrResult, setQrResult] = useState<{ valid: boolean; status: string; reason: string } | null>(null);
+  const [raidBus, setRaidBus] = useState("");
+  const [raidFinding, setRaidFinding] = useState<"Clear" | "Warning Issued" | "Shortage Confirmed">("Warning Issued");
+  const [raidShortage, setRaidShortage] = useState(0);
+  const [note, setNote] = useState("");
 
   const stream = useMemo(() => {
     const seen = new Set<string>();
@@ -134,8 +202,55 @@ export default function Ticketing() {
   const cashAmt = rev?.modes.find((m) => m.mode === "Cash")?.amount ?? 0;
   const digital = rev ? rev.total - cashAmt : 0;
   const mismatches = rev?.reconciliation.filter((r) => r.status !== "Matched").length ?? 0;
-  const nowH = new Date().getHours();
+  const [nowH, setNowH] = useState(23);
+  useEffect(() => {
+    const sync = () => setNowH(istHour());
+    const raf = requestAnimationFrame(sync);
+    const id = setInterval(sync, 60000);
+    return () => {
+      cancelAnimationFrame(raf);
+      clearInterval(id);
+    };
+  }, []);
   const maxRouteRev = Math.max(1, ...(rev?.routes.slice(0, 5).map((r) => r.revenue) ?? [1]));
+
+  async function validateQr(e: React.FormEvent) {
+    e.preventDefault();
+    if (!qrInput.trim()) return;
+    try {
+      const r = await send<{ valid: boolean; status: string; reason: string }>("/api/tickets/validate", { code: qrInput });
+      setQrResult(r);
+    } catch (ex) {
+      setQrResult({ valid: false, status: "error", reason: ex instanceof Error ? ex.message : "Validation failed" });
+    }
+  }
+
+  async function simulateOndc() {
+    const first = rev?.waybills[0];
+    if (!first) return;
+    try {
+      const busesRes = await send<Ticket>("/api/ondc/book", {
+        buyer_app: "Google Pay", bus_id: first.bus, from_stop: "MUM", to_stop: "SWG", pax: 1, concession_id: "GEN",
+      });
+      setMine((p) => [busesRes, ...p]);
+      setQrInput(busesRes.qr ?? busesRes.id);
+      setNote(`Simulated ONDC:Google Pay order ${busesRes.id} (${busesRes.qr ?? ""})`);
+      reload();
+    } catch (ex) {
+      setNote(ex instanceof Error ? ex.message : "ONDC simulation needs MH-01 active corridor");
+    }
+  }
+
+  async function logRaid(e: React.FormEvent) {
+    e.preventDefault();
+    const target = raidBus || insp?.targets[0]?.bus_id;
+    if (!target) return;
+    await send("/api/inspectors/logs", {
+      bus_id: target, finding: raidFinding, shortage_inr: Number(raidShortage), note: "Logged from Inspector console",
+    });
+    setNote(`Logged ${raidFinding} on ${target}.`);
+    reloadInsp();
+  }
 
   return (
     <div className="space-y-6">
@@ -144,14 +259,16 @@ export default function Ticketing() {
         title="Every fare, accounted for."
         sub="A shared record of ticket sales, payment modes, APC leakage checks, and daily cash/bank settlement."
         right={
-          <div className="glass-soft flex w-full flex-wrap gap-1 rounded-xl p-1 sm:w-auto">
+          <div className="page-tabs glass-soft flex w-full gap-1 overflow-x-auto rounded-xl p-1">
             {([
               ["ledger", "Reconciliation"],
-              ["analytics", "Analytics & EPKM"],
+              ["analytics", "Analytics & Channels"],
+              ["concessions", "Concessions & ONDC"],
+              ["inspectors", "Inspectors"],
               ["conductor", "Conductor ETIM"],
             ] as const).map(([k, label]) => (
               <button key={k} onClick={() => setTab(k)}
-                className={clsx("flex-1 cursor-pointer rounded-lg px-2.5 py-1.5 text-center text-[11.5px] font-medium whitespace-nowrap transition-colors sm:flex-initial sm:px-3 sm:text-[12.5px]",
+                className={clsx("shrink-0 cursor-pointer rounded-lg px-2.5 py-2.5 text-center text-[11.5px] font-medium whitespace-nowrap transition-colors sm:flex-initial sm:px-3 sm:text-[12.5px]",
                   tab === k ? "bg-white text-slate-900 shadow-2xs" : "text-slate-500 hover:text-slate-800")}>
                 {label}
               </button>
@@ -160,7 +277,7 @@ export default function Ticketing() {
         }
       />
 
-      <div className="grid grid-cols-2 gap-3 md:grid-cols-4 sm:gap-4">
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4 sm:gap-4">
         <Stat label="Recorded paid value" value={rev ? inr(rev.total) : "—"} sub="All routes today" />
         <Stat label="Cash collected" value={rev ? inr(cashAmt) : "—"} sub="Expected conductor remittance" />
         <Stat label="Digital payments" tone="info" value={rev ? inr(digital) : "—"} sub="UPI · NCMC · App QR · Pass" />
@@ -267,10 +384,10 @@ export default function Ticketing() {
                 <div className="h-40 w-40 shrink-0">
                   <ResponsiveContainer>
                     <PieChart>
-                      <Pie data={rev?.modes ?? []} dataKey="amount" nameKey="mode" innerRadius={44} outerRadius={68} stroke="#ffffff" strokeWidth={3}>
+                      <Pie data={rev?.modes ?? []} dataKey="amount" nameKey="mode" innerRadius={44} outerRadius={68} stroke="var(--surface-solid)" strokeWidth={3}>
                         {(rev?.modes ?? []).map((m) => <Cell key={m.mode} fill={MODE_COLOR[m.mode]} />)}
                       </Pie>
-                      <Tooltip {...tip} formatter={(v) => inr(Number(v), false)} />
+                      <Tooltip {...CHART_TIP} formatter={(v) => inr(Number(v), false)} />
                     </PieChart>
                   </ResponsiveContainer>
                 </div>
@@ -297,10 +414,10 @@ export default function Ticketing() {
                       <stop offset="100%" stopColor="#2563eb" stopOpacity={0} />
                     </linearGradient>
                   </defs>
-                  <CartesianGrid stroke="rgba(15,23,42,0.06)" vertical={false} />
+                  <CartesianGrid stroke="var(--chart-grid)" vertical={false} />
                   <XAxis dataKey="hour" tick={{ fill: "#64748b", fontSize: 11 }} axisLine={false} tickLine={false} />
                   <YAxis tickFormatter={(v) => inr(v)} tick={{ fill: "#64748b", fontSize: 11 }} axisLine={false} tickLine={false} width={78} />
-                  <Tooltip {...tip} formatter={(v) => inr(Number(v), false)} />
+                  <Tooltip {...CHART_TIP} formatter={(v) => inr(Number(v), false)} />
                   <Area dataKey="amount" stroke="#2563eb" strokeWidth={2.5} fill="url(#revGrad)" />
                 </AreaChart>
               </ResponsiveContainer>
@@ -329,6 +446,164 @@ export default function Ticketing() {
               </table>
             </div>
           </Card>
+
+          {!!rev?.channels?.length && (
+            <Card title="Sales by channel (ETIM · App QR · ONDC Buyer Apps)">
+              <div className="grid gap-3 sm:grid-cols-3 lg:grid-cols-6">
+                {rev.channels.map((ch) => (
+                  <div key={ch.channel} className="glass-soft rounded-xl p-3">
+                    <div className="text-[11px] font-medium text-slate-400 truncate">{ch.channel}</div>
+                    <div className="mt-1 text-[16px] font-bold tabular text-slate-900">{inr(ch.amount)}</div>
+                  </div>
+                ))}
+              </div>
+            </Card>
+          )}
+        </div>
+      )}
+
+      {tab === "concessions" && (
+        <div className="space-y-5">
+          {note && <div className="rounded-xl bg-blue-50 px-4 py-2 text-[12.5px] font-medium text-blue-700">{note}</div>}
+          <div className="grid grid-cols-2 gap-3 lg:grid-cols-4 sm:gap-4">
+            <Stat label="Gross fare value" value={conc ? inr(conc.summary.gross_value) : "—"} sub="Before Maharashtra rebates" />
+            <Stat label="Govt reimbursement claim" tone="info" value={conc ? inr(conc.summary.claimable_forgone) : "—"} sub="Receivable from State" />
+            <Stat label="Net fare collected" tone="ok" value={conc ? inr(conc.summary.net_collected) : "—"} sub="Cash + Digital + ONDC" />
+            <Stat label="Misuse alerts" tone={(conc?.summary.misuse_flags ?? 0) > 0 ? "warn" : "ok"} value={conc ? conc.summary.misuse_flags : "—"} sub="Repeat cards / ratio outliers" />
+          </div>
+
+          <div className="grid gap-5 lg:grid-cols-[1.35fr_1fr]">
+            <Card
+              title="Concession schemes & monthly state claim"
+              subtitle="Configurable Maharashtra rebate slabs & exportable claim ledger"
+              action={
+                <a href={`${API}/api/concessions/export?state=${region}`} download
+                  className="inline-flex min-h-9 items-center gap-1.5 rounded-xl bg-blue-600 px-3 text-[12px] font-medium text-white hover:bg-blue-700">
+                  <Download size={13} /> Export claim CSV
+                </a>
+              }
+              pad={false}
+            >
+              <div className="overflow-x-auto">
+                <table className="w-full">
+                  <thead className="border-b border-slate-900/[0.06]">
+                    <tr><th className={th}>Scheme</th><th className={th}>Rebate</th><th className={th}>Pax</th><th className={th}>Forgone claim</th><th className={th}>NCMC req</th></tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-900/[0.04]">
+                    {conc?.schemes.map((s) => (
+                      <tr key={s.id}>
+                        <td className={td}><div className="font-semibold text-slate-900">{s.name}</div><div className="text-[11px] text-slate-400">{s.policy_note}</div></td>
+                        <td className={clsx(td, "tabular")}>{s.discount_pct}%</td>
+                        <td className={clsx(td, "tabular")}>{num(s.tickets_pax)}</td>
+                        <td className={clsx(td, "tabular font-semibold text-blue-600")}>{inr(s.forgone)}</td>
+                        <td className={td}>
+                          <button type="button" onClick={() => send(`/api/concessions/schemes/${s.id}`, { requires_ncmc: !s.requires_ncmc }, "PATCH").then(reloadConc)}
+                            className="cursor-pointer rounded-lg border border-slate-200 px-2 py-0.5 text-[11px] font-medium text-slate-700 hover:bg-slate-50">
+                            {s.requires_ncmc ? "Mandatory" : "Optional"}
+                          </button>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </Card>
+
+            <div className="space-y-5">
+              <Card title="Unified single-use QR validator (#15)" subtitle="Validates ETIM, App QR & ONDC tickets atomically">
+                <form onSubmit={validateQr} className="space-y-2.5">
+                  <input value={qrInput} onChange={(e) => setQrInput(e.target.value)} placeholder="Scan / paste ITMS|T5000... or Ticket ID"
+                    className="min-h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-[13px] text-slate-900 outline-none focus:border-blue-500" />
+                  <div className="flex gap-2">
+                    <Btn type="submit" tone="primary"><Search size={13} /> Validate QR</Btn>
+                    <Btn onClick={simulateOndc}>Simulate ONDC GPay</Btn>
+                  </div>
+                </form>
+                {qrResult && (
+                  <div className={clsx("mt-3 rounded-xl px-3 py-2 text-[12px] font-medium ring-1",
+                    qrResult.valid ? "bg-emerald-50 text-emerald-700 ring-emerald-200" : "bg-rose-50 text-rose-700 ring-rose-200")}>
+                    {qrResult.valid ? <CheckCircle2 size={13} className="inline mr-1" /> : <ShieldAlert size={13} className="inline mr-1" />}
+                    {qrResult.status.toUpperCase()}: {qrResult.reason}
+                  </div>
+                )}
+              </Card>
+
+              <Card title="Misuse & anomaly alerts">
+                <ul className="space-y-2 text-[12px]">
+                  {conc?.misuse.slice(0, 5).map((m, i) => (
+                    <li key={i} className="rounded-xl bg-amber-50/70 px-3 py-2 ring-1 ring-amber-200/70">
+                      <div className="font-semibold text-amber-900">{m.kind} · {m.target}</div>
+                      <div className="text-amber-700">{m.detail}</div>
+                    </li>
+                  ))}
+                  {conc?.misuse.length === 0 && <li className="text-slate-400">No concession card anomalies detected.</li>}
+                </ul>
+              </Card>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {tab === "inspectors" && (
+        <div className="space-y-5">
+          {note && <div className="rounded-xl bg-blue-50 px-4 py-2 text-[12.5px] font-medium text-blue-700">{note}</div>}
+          <div className="grid gap-5 lg:grid-cols-[1.35fr_1fr]">
+            <Card title="Top-10 inspection targets (#11)" subtitle="Ranked by APC-vs-ticket delta, live trip gap & concession outlier ratio" pad={false}>
+              <div className="overflow-x-auto">
+                <table className="w-full">
+                  <thead className="border-b border-slate-900/[0.06]">
+                    <tr><th className={th}>Bus · Route</th><th className={th}>Conductor</th><th className={th}>APC / Tkt</th><th className={th}>Risk reasons</th><th className={th}>Score</th></tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-900/[0.04]">
+                    {insp?.targets.map((t) => (
+                      <tr key={t.bus_id} className="hover:bg-slate-900/[0.02] cursor-pointer" onClick={() => setRaidBus(t.bus_id)}>
+                        <td className={td}><div className="font-semibold text-slate-900">{t.bus_id}</div><div className="text-[11px] text-slate-400">{t.route} · {t.reg}</div></td>
+                        <td className={td}>{t.conductor}</td>
+                        <td className={clsx(td, "tabular")}>{t.apc} / {t.tickets} ({t.leak_pct}%)</td>
+                        <td className={td}><div className="max-w-52 truncate text-[11.5px] text-slate-600">{t.reasons.join(" · ")}</div></td>
+                        <td className={td}><Pill tone={t.risk_score >= 45 ? "bad" : t.risk_score >= 25 ? "warn" : "mute"}>{t.risk_score}</Pill></td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </Card>
+
+            <div className="space-y-5">
+              <Card title="Log flying-squad inspection">
+                <form onSubmit={logRaid} className="space-y-3">
+                  <label className="block text-[12px] font-medium text-slate-500">Target bus
+                    <select value={raidBus || insp?.targets[0]?.bus_id || ""} onChange={(e) => setRaidBus(e.target.value)}
+                      className="mt-1 min-h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-[13px] text-slate-900">
+                      {insp?.targets.map((t) => <option key={t.bus_id} value={t.bus_id}>{t.bus_id} · {t.conductor}</option>)}
+                    </select>
+                  </label>
+                  <label className="block text-[12px] font-medium text-slate-500">Outcome
+                    <select value={raidFinding} onChange={(e) => setRaidFinding(e.target.value as "Clear" | "Warning Issued" | "Shortage Confirmed")}
+                      className="mt-1 min-h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-[13px] text-slate-900">
+                      <option>Clear</option><option>Warning Issued</option><option>Shortage Confirmed</option>
+                    </select>
+                  </label>
+                  <label className="block text-[12px] font-medium text-slate-500">Shortage assessed (₹)
+                    <input type="number" min={0} value={raidShortage} onChange={(e) => setRaidShortage(Number(e.target.value))}
+                      className="mt-1 min-h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-[13px] text-slate-900" />
+                  </label>
+                  <Btn type="submit" tone="primary" className="w-full">Save inspection result</Btn>
+                </form>
+              </Card>
+
+              <Card title="Recent inspection log">
+                <ul className="space-y-2 text-[12px]">
+                  {insp?.logs.slice(0, 6).map((l) => (
+                    <li key={l.id} className="flex items-center justify-between gap-2 border-b border-slate-900/[0.04] pb-1.5">
+                      <span><strong className="text-slate-900">{l.bus_id}</strong> ({l.finding}) · ₹{l.shortage_inr}</span>
+                      <span className="text-slate-400">{istDateTime(l.ts)}</span>
+                    </li>
+                  ))}
+                </ul>
+              </Card>
+            </div>
+          </div>
         </div>
       )}
 

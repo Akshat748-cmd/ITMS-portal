@@ -1,7 +1,8 @@
 "use client";
 
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
-import { Alert, BusLite, Kpis, LiveFrame, Region, Ticket, WS, get } from "./api";
+import { usePathname } from "next/navigation";
+import { Alert, BusLite, Kpis, LiveFrame, Region, RoleId, ThemeMode, Ticket, WS, get } from "./api";
 
 type LiveCtx = {
   region: string;
@@ -14,12 +15,23 @@ type LiveCtx = {
   ticketFeed: Ticket[];
   tick: number;
   pushAlert: (a: Alert) => void;
+  theme: ThemeMode;
+  setTheme: (mode: ThemeMode) => void;
+  toggleTheme: () => void;
+  role: RoleId;
+  setRole: (role: RoleId) => void;
 };
 
 const Ctx = createContext<LiveCtx | null>(null);
 
 export function LiveProvider({ children }: { children: React.ReactNode }) {
+  const path = usePathname();
+  const isCommuterSurface = path.startsWith("/passenger") || path.startsWith("/track");
+
   const [region, setRegionState] = useState("MH");
+  const [regionReady, setRegionReady] = useState(false);
+  const [theme, setThemeState] = useState<ThemeMode>("light");
+  const [role, setRoleState] = useState<RoleId>("operator");
   const [regions, setRegions] = useState<Region[]>([]);
   const [connected, setConnected] = useState(false);
   const [frame, setFrame] = useState<LiveFrame | null>(null);
@@ -28,11 +40,29 @@ export function LiveProvider({ children }: { children: React.ReactNode }) {
   const wsRef = useRef<WebSocket | null>(null);
 
   useEffect(() => {
-    const saved = typeof window !== "undefined" ? localStorage.getItem("itms-region") : null;
-    if (saved) setRegionState(saved);
-    get<Region[]>("/api/regions").then(setRegions).catch(() => {});
-    const id = setInterval(() => get<Region[]>("/api/regions").then(setRegions).catch(() => {}), 15000);
-    return () => clearInterval(id);
+    let alive = true;
+    const savedRegion = typeof window !== "undefined" ? localStorage.getItem("itms-region") : null;
+    const savedTheme = typeof window !== "undefined" ? localStorage.getItem("itms-theme") : null;
+    const savedRole = typeof window !== "undefined" ? localStorage.getItem("itms-role") : null;
+    queueMicrotask(() => {
+      if (!alive) return;
+      if (savedRegion) setRegionState(savedRegion);
+      if (savedTheme === "dark" || savedTheme === "light") {
+        setThemeState(savedTheme);
+        document.documentElement.classList.toggle("dark", savedTheme === "dark");
+      }
+      if (savedRole === "operator" || savedRole === "depot" || savedRole === "planner" || savedRole === "commuter") {
+        setRoleState(savedRole);
+      }
+      setRegionReady(true);
+    });
+    const loadRegions = () => get<Region[]>("/api/regions").then((r) => alive && setRegions(r)).catch(() => {});
+    loadRegions();
+    const id = setInterval(loadRegions, 15000);
+    return () => {
+      alive = false;
+      clearInterval(id);
+    };
   }, []);
 
   const setRegion = useCallback((code: string) => {
@@ -40,21 +70,56 @@ export function LiveProvider({ children }: { children: React.ReactNode }) {
     setRegionState(code);
   }, []);
 
+  const setTheme = useCallback((mode: ThemeMode) => {
+    localStorage.setItem("itms-theme", mode);
+    document.documentElement.classList.toggle("dark", mode === "dark");
+    setThemeState(mode);
+  }, []);
+
+  const toggleTheme = useCallback(() => {
+    setThemeState((prev) => {
+      const next: ThemeMode = prev === "dark" ? "light" : "dark";
+      localStorage.setItem("itms-theme", next);
+      document.documentElement.classList.toggle("dark", next === "dark");
+      return next;
+    });
+  }, []);
+
+  const setRole = useCallback((next: RoleId) => {
+    localStorage.setItem("itms-role", next);
+    setRoleState(next);
+  }, []);
+
+  const skipWs = isCommuterSurface || role === "commuter";
+
   useEffect(() => {
+    if (!regionReady || skipWs) {
+      queueMicrotask(() => setConnected(false));
+      wsRef.current?.close();
+      wsRef.current = null;
+      return;
+    }
     let closed = false;
     let retry: ReturnType<typeof setTimeout>;
-    setFrame(null);
-    setAlertFeed([]);
-    setTicketFeed([]);
+    queueMicrotask(() => {
+      if (closed) return;
+      setFrame(null);
+      setAlertFeed([]);
+      setTicketFeed([]);
+    });
     const connect = () => {
       const ws = new WebSocket(`${WS}/ws/live?state=${region}`);
       wsRef.current = ws;
       ws.onopen = () => setConnected(true);
       ws.onmessage = (e) => {
-        const f: LiveFrame = JSON.parse(e.data);
-        setFrame(f);
-        if (f.alerts.length) setAlertFeed((p) => [...f.alerts.slice().reverse(), ...p].slice(0, 60));
-        if (f.tickets.length) setTicketFeed((p) => [...f.tickets, ...p].slice(0, 80));
+        try {
+          const f: LiveFrame = JSON.parse(e.data);
+          setFrame(f);
+          if (f.alerts.length) setAlertFeed((p) => [...f.alerts.slice().reverse(), ...p].slice(0, 60));
+          if (f.tickets.length) setTicketFeed((p) => [...f.tickets, ...p].slice(0, 80));
+        } catch {
+          // ignore malformed WS frames
+        }
       };
       ws.onclose = () => {
         setConnected(false);
@@ -67,7 +132,7 @@ export function LiveProvider({ children }: { children: React.ReactNode }) {
       clearTimeout(retry);
       wsRef.current?.close();
     };
-  }, [region]);
+  }, [region, regionReady, skipWs]);
 
   const pushAlert = useCallback((a: Alert) => setAlertFeed((p) => [a, ...p.filter((x) => x.id !== a.id)]), []);
 
@@ -76,6 +141,7 @@ export function LiveProvider({ children }: { children: React.ReactNode }) {
       value={{
         region, setRegion, regions, connected, buses: frame?.buses ?? [], kpis: frame?.kpis ?? null,
         alertFeed, ticketFeed, tick: frame?.tick ?? 0, pushAlert,
+        theme, setTheme, toggleTheme, role, setRole,
       }}
     >
       {children}
@@ -90,17 +156,40 @@ export function useLive() {
 }
 
 /** Fetch a JSON endpoint and refresh it every `ms` (and whenever deps change). */
-export function usePoll<T>(path: string | null, ms = 5000): [T | null, () => void] {
-  const [data, setData] = useState<T | null>(null);
+export function usePoll<T>(path: string | null, ms = 5000): [T | null, () => void, string | null] {
+  const [state, setState] = useState<{ path: string | null; data: T | null; error: string | null }>({
+    path: null, data: null, error: null,
+  });
+  const ctrlRef = useRef<AbortController | null>(null);
+
   const load = useCallback(() => {
-    if (path) get<T>(path).then(setData).catch(() => {});
+    if (!path) return;
+    ctrlRef.current?.abort();
+    const ctrl = new AbortController();
+    ctrlRef.current = ctrl;
+    get<T>(path, ctrl.signal)
+      .then((d) => {
+        if (!ctrl.signal.aborted) setState({ path, data: d, error: null });
+      })
+      .catch((err) => {
+        if (err instanceof DOMException && err.name === "AbortError") return;
+        setState((prev) => ({ path, data: prev.path === path ? prev.data : null, error: err instanceof Error ? err.message : "Request failed" }));
+      });
   }, [path]);
+
   useEffect(() => {
-    setData(null);
     load();
-    if (!ms) return;
+    if (!ms || !path) {
+      return () => ctrlRef.current?.abort();
+    }
     const id = setInterval(load, ms);
-    return () => clearInterval(id);
-  }, [load, ms]);
-  return [data, load];
+    return () => {
+      clearInterval(id);
+      ctrlRef.current?.abort();
+    };
+  }, [load, ms, path]);
+
+  const data = state.path === path ? state.data : null;
+  const error = state.path === path ? state.error : null;
+  return [data, load, error];
 }

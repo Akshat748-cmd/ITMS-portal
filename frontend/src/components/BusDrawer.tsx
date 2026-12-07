@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import clsx from "clsx";
 import { BatteryCharging, Fuel, Phone, Siren, ShieldAlert, Wrench, X } from "lucide-react";
 import { Alert, ago, get, inr, num, send } from "@/lib/api";
@@ -13,7 +13,7 @@ type BusFull = {
   driver: { id: string; name: string; score: number; events: number }; conductor: { id: string; name: string };
   devices: Record<string, string>; today_km: number; today_revenue: number; today_pax: number; cash: number; digital: number;
   depot_name: string; fuel: string; soc: number | null; alerts: Alert[]; trip_tickets: number; trip_apc: number;
-  route_stops: { id: string; name: string }[]; dir: number; lat: number; lng: number;
+  route_stops: { id: string; name: string }[]; dir: number; lat: number; lng: number; dispatch_instruction?: string | null;
 };
 
 const DEVICE_LABEL: Record<string, string> = { vlt: "VLT tracker", etim: "ETIM", nvr: "AI NVR", dms: "DMS camera", pis: "PIS display" };
@@ -22,7 +22,7 @@ const CAMS = ["CAM 1 · Road", "CAM 2 · Front door", "CAM 3 · Saloon", "CAM 4 
 function CamTile({ label, bus, alert }: { label: string; bus: string; alert?: boolean }) {
   const [t, setT] = useState("");
   useEffect(() => {
-    const f = () => setT(new Date().toLocaleTimeString("en-IN", { hour12: false }));
+    const f = () => setT(new Date().toLocaleTimeString("en-IN", { hour12: false, timeZone: "Asia/Kolkata" }));
     f();
     const id = setInterval(f, 1000);
     return () => clearInterval(id);
@@ -39,32 +39,63 @@ function CamTile({ label, bus, alert }: { label: string; bus: string; alert?: bo
 
 export default function BusDrawer({ id, onClose }: { id: string; onClose: () => void }) {
   const [b, setB] = useState<BusFull | null>(null);
-  const [toast, setToast] = useState("");
+  const [err, setErr] = useState("");
+  const [toast, setToast] = useState<{ msg: string; bad?: boolean } | null>(null);
+  const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const { pushAlert } = useLive();
+
+  const flash = (msg: string, bad = false) => {
+    setToast({ msg, bad });
+    if (toastTimer.current) clearTimeout(toastTimer.current);
+    toastTimer.current = setTimeout(() => setToast(null), 3200);
+  };
+
+  useEffect(() => () => {
+    if (toastTimer.current) clearTimeout(toastTimer.current);
+  }, []);
 
   useEffect(() => {
     let alive = true;
-    const load = () => get<BusFull>(`/api/buses/${id}`).then((x) => alive && setB(x)).catch(() => {});
+    const ctrl = new AbortController();
+    const load = () => get<BusFull>(`/api/buses/${id}`, ctrl.signal)
+      .then((x) => {
+        if (alive) {
+          setB(x);
+          setErr("");
+        }
+      })
+      .catch((e) => {
+        if (e instanceof DOMException && e.name === "AbortError") return;
+        if (alive) setErr("Unable to load bus telemetry.");
+      });
     load();
     const t = setInterval(load, 2500);
     return () => {
       alive = false;
+      ctrl.abort();
       clearInterval(t);
     };
   }, [id]);
 
   async function trigger(kind: string) {
-    const a = await send<Alert>(`/api/buses/${id}/trigger`, { kind });
-    pushAlert(a);
-    setToast(kind === "panic" ? "Panic alert raised · forwarded to ERSS 112" : `${a.title} raised`);
-    setTimeout(() => setToast(""), 3000);
+    try {
+      const a = await send<Alert>(`/api/buses/${id}/trigger`, { kind });
+      pushAlert(a);
+      flash(kind === "panic" ? "Panic alert raised · simulated ERSS alert — not connected" : `${a.title} raised`);
+    } catch (e) {
+      flash(e instanceof Error ? e.message : "Failed to raise alert", true);
+    }
   }
   async function jobcard() {
-    await send("/api/jobcards", { bus_id: id, issue: "Raised from CCC: inspect on return", priority: "High" });
-    setToast("Job card created at depot");
-    setTimeout(() => setToast(""), 3000);
+    try {
+      await send("/api/jobcards", { bus_id: id, issue: "Raised from CCC: inspect on return", priority: "High" });
+      flash("Job card created at depot");
+    } catch (e) {
+      flash(e instanceof Error ? e.message : "Failed to create job card", true);
+    }
   }
 
+  if (err && !b) return <div className="p-6 text-[13px] text-rose-600">{err}</div>;
   if (!b) return <div className="p-6 text-[13px] text-slate-400">Loading bus details…</div>;
   const load = Math.round((b.occ / b.capacity) * 100);
   const stops = b.dir === 1 ? b.route_stops : [...b.route_stops].reverse();
@@ -80,6 +111,11 @@ export default function BusDrawer({ id, onClose }: { id: string; onClose: () => 
           </div>
           <p className="mt-0.5 text-[12px] text-slate-500">{b.reg} · {b.cls} · {b.depot_name}</p>
           <p className="mt-0.5 text-[12.5px] font-medium text-slate-700 truncate">{b.route} · {b.route_name}</p>
+          {b.dispatch_instruction && (
+            <p className="mt-1 inline-block rounded-lg bg-blue-50 px-2 py-0.5 text-[11px] font-semibold text-blue-700">
+              Cab dispatch: {b.dispatch_instruction}
+            </p>
+          )}
         </div>
         <Btn tone="ghost" onClick={onClose} aria-label="Close bus details"><X size={18} /></Btn>
       </div>
@@ -169,11 +205,16 @@ export default function BusDrawer({ id, onClose }: { id: string; onClose: () => 
       </div>
 
       <div className="space-y-2 border-t border-slate-900/[0.06] p-4">
-        {toast && <div className="rounded-xl bg-blue-50 px-3 py-2 text-[12px] font-medium text-blue-700 ring-1 ring-blue-200/70 slide-in">{toast}</div>}
+        {toast && (
+          <div className={clsx("rounded-xl px-3 py-2 text-[12px] font-medium ring-1 slide-in",
+            toast.bad ? "bg-rose-50 text-rose-700 ring-rose-200/70" : "bg-blue-50 text-blue-700 ring-blue-200/70")}>
+            {toast.msg}
+          </div>
+        )}
         <div className="grid grid-cols-2 gap-2">
           <Btn tone="danger" onClick={() => trigger("panic")}><Siren size={14} /> Simulate panic</Btn>
           <Btn onClick={() => trigger("fatigue")}><ShieldAlert size={14} /> Simulate fatigue</Btn>
-          <Btn onClick={() => { setToast(`Calling ${b.driver.name} via VoIP (demo)`); setTimeout(() => setToast(""), 3000); }}><Phone size={14} /> Call driver</Btn>
+          <Btn onClick={() => flash(`Calling ${b.driver.name} via VoIP (demo)`)}><Phone size={14} /> Call driver</Btn>
           <Btn onClick={jobcard}><Wrench size={14} /> Raise job card</Btn>
         </div>
       </div>

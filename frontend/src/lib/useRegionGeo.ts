@@ -12,8 +12,10 @@ export function useRegionGeo() {
   const [routes, setRoutes] = useState<Route[]>([]);
   const [stops, setStops] = useState<Stop[]>([]);
   useEffect(() => {
-    get<Route[]>(`/api/routes?state=${region}`).then(setRoutes).catch(() => {});
-    get<Stop[]>(`/api/stops?state=${region}`).then(setStops).catch(() => {});
+    const ctrl = new AbortController();
+    get<Route[]>(`/api/routes?state=${region}`, ctrl.signal).then(setRoutes).catch(() => {});
+    get<Stop[]>(`/api/stops?state=${region}`, ctrl.signal).then(setStops).catch(() => {});
+    return () => ctrl.abort();
   }, [region]);
   const r = regions.find((x) => x.code === region);
   const view = r ? { center: r.center, zoom: r.zoom } : INDIA_VIEW;

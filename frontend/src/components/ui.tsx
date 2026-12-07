@@ -6,7 +6,7 @@ export function Card({ title, subtitle, action, children, className, pad = true 
   children: React.ReactNode; className?: string; pad?: boolean;
 }) {
   return (
-    <section className={clsx("glass rounded-2xl min-w-0", className)}>
+    <section className={clsx("app-card glass rounded-2xl min-w-0", className)}>
       {title && (
         <header className="flex flex-wrap items-start justify-between gap-2 border-b border-slate-900/[0.06] px-4 py-3.5 sm:px-5 sm:py-4">
           <div className="min-w-0">
@@ -16,7 +16,7 @@ export function Card({ title, subtitle, action, children, className, pad = true 
           {action}
         </header>
       )}
-      <div className={clsx(pad && "p-4 sm:p-5")}>{children}</div>
+      <div className={clsx("min-w-0", pad && "p-4 sm:p-5")}>{children}</div>
     </section>
   );
 }
@@ -31,16 +31,16 @@ export function Stat({ label, value, sub, tone, icon }: {
     info: "text-sky-600",
   }[tone ?? "info"];
   return (
-    <div className="glass rounded-2xl px-4 py-3.5 sm:px-5 sm:py-4 min-w-0 transition-transform duration-200 hover:-translate-y-0.5">
+    <div className="app-stat glass rounded-2xl px-4 py-3.5 sm:px-5 sm:py-4 min-w-0 transition-transform duration-200 hover:-translate-y-0.5">
       <div className="flex items-center gap-1.5 text-[11.5px] sm:text-[12px] font-medium text-slate-500">
         {icon && <span className={clsx(tone ? color : "text-slate-400")}>{icon}</span>}
         <span className="truncate">{label}</span>
       </div>
-      <div className={clsx("mt-1.5 whitespace-nowrap text-[22px] sm:text-[26px] font-semibold tracking-tight tabular leading-tight",
+      <div className={clsx("stat-value mt-1.5 text-[22px] sm:text-[26px] font-semibold tracking-tight tabular leading-tight",
         tone === "bad" ? "text-rose-600" : "text-slate-900")}>
         {value}
       </div>
-      {sub && <div className="mt-1 text-[11px] sm:text-[11.5px] text-slate-400 truncate">{sub}</div>}
+      {sub && <div className="mt-1 text-[11px] sm:text-[11.5px] text-slate-500 leading-relaxed">{sub}</div>}
     </div>
   );
 }
@@ -125,7 +125,7 @@ export function Btn({ children, onClick, tone = "default", className, type = "bu
   };
   return (
     <button type={type} onClick={onClick} disabled={disabled} {...rest}
-      className={clsx("inline-flex min-h-9 cursor-pointer items-center justify-center gap-1.5 rounded-xl px-3.5 text-[13px] font-medium transition-all disabled:opacity-40 disabled:cursor-not-allowed", map[tone], className)}>
+      className={clsx("inline-flex min-h-11 cursor-pointer items-center justify-center gap-1.5 rounded-xl px-3.5 text-[13px] font-medium transition-all disabled:opacity-40 disabled:cursor-not-allowed", map[tone], className)}>
       {children}
     </button>
   );
@@ -135,7 +135,7 @@ export function PageHead({ eyebrow, title, sub, right }: {
   eyebrow?: string; title: string; sub?: string; right?: React.ReactNode;
 }) {
   return (
-    <div className="flex flex-wrap items-end justify-between gap-3 sm:gap-4">
+    <div className="app-page-head flex flex-col items-stretch justify-between gap-4 2xl:flex-row 2xl:items-end">
       <div className="min-w-0">
         {eyebrow && (
           <div className="mb-1 text-[10.5px] sm:text-[11px] font-semibold uppercase tracking-[0.09em] text-slate-400">
@@ -145,7 +145,7 @@ export function PageHead({ eyebrow, title, sub, right }: {
         <h1 className="text-[24px] sm:text-[32px] font-bold tracking-tight text-slate-900 leading-[1.15]">{title}</h1>
         {sub && <p className="mt-1.5 text-[13px] sm:text-[13.5px] text-slate-500 max-w-2xl">{sub}</p>}
       </div>
-      {right && <div className="w-full sm:w-auto">{right}</div>}
+      {right && <div className="page-actions min-w-0 max-w-full 2xl:w-auto">{right}</div>}
     </div>
   );
 }

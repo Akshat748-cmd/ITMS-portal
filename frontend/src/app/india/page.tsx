@@ -44,7 +44,7 @@ export default function India() {
         sub="Maharashtra goes live first, then the same platform scales state by state across one cloud, one data model, and one control-room workflow."
       />
 
-      <div className="grid grid-cols-2 gap-3 md:grid-cols-4 sm:gap-4">
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4 sm:gap-4">
         <Stat label="States on platform" value={regions.length} sub={`${regions.filter((r) => r.status === "live").length} live · ${regions.filter((r) => r.status === "pilot").length} pilot`} />
         <Stat label="Buses tracked" value={num(totals.buses)} sub={`${num(totals.live)} in service · ${totals.depots} depots`} />
         <Stat label="Revenue today (all India)" tone="ok" value={inr(totals.rev)} sub="Unified AFCS ledger" />

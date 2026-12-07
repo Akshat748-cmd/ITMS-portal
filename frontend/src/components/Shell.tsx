@@ -1,79 +1,178 @@
 "use client";
 
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import clsx from "clsx";
 import {
-  Bell, Bus, Globe2, LayoutGrid, Menu, ShieldCheck, Sparkles, Ticket, Users, Warehouse, X,
+  BarChart3, Bell, Bus, CalendarClock, FileCheck2, FileSpreadsheet, Globe2, LayoutGrid, Menu, MessageSquareWarning, Moon, ShieldCheck, Siren, Smartphone, Sparkles, Sun, Ticket, Users, Warehouse, X,
 } from "lucide-react";
-import { useLive } from "@/lib/live";
+import { Alert, RoleId } from "@/lib/api";
+import { useLive, usePoll } from "@/lib/live";
 
-const NAV = [
-  { href: "/", label: "Overview", icon: LayoutGrid },
-  { href: "/fleet", label: "Live fleet", icon: Bus },
-  { href: "/india", label: "All-India", icon: Globe2 },
-  { href: "/ticketing", label: "Revenue", icon: Ticket },
-  { href: "/safety", label: "Safety centre", icon: ShieldCheck, badge: true },
-  { href: "/depot", label: "Depot", icon: Warehouse },
-  { href: "/passenger", label: "Passenger", icon: Users },
+type NavItem = { href: string; label: string; icon: typeof LayoutGrid; badge?: boolean };
+type NavGroup = { title: string; roles: RoleId[]; items: NavItem[] };
+
+const NAV_GROUPS: NavGroup[] = [
+  {
+    title: "Control Room",
+    roles: ["operator", "depot", "planner"],
+    items: [
+      { href: "/", label: "Overview", icon: LayoutGrid },
+      { href: "/fleet", label: "Live fleet", icon: Bus },
+      { href: "/safety", label: "Safety centre", icon: ShieldCheck, badge: true },
+      { href: "/compliance", label: "AIS-140", icon: FileCheck2 },
+      { href: "/india", label: "All-India", icon: Globe2 },
+    ],
+  },
+  {
+    title: "Operations & Revenue",
+    roles: ["operator", "depot", "planner"],
+    items: [
+      { href: "/planning", label: "Scheduling", icon: CalendarClock },
+      { href: "/ticketing", label: "Revenue", icon: Ticket },
+      { href: "/contracts", label: "Contracts", icon: FileSpreadsheet },
+      { href: "/reports", label: "Reports & ESG", icon: BarChart3 },
+      { href: "/events", label: "Festivals", icon: Sparkles },
+      { href: "/depot", label: "Depot", icon: Warehouse },
+      { href: "/crew", label: "Crew App", icon: Smartphone },
+      { href: "/grievances", label: "Grievances", icon: MessageSquareWarning },
+    ],
+  },
+  {
+    title: "Commuter Portal",
+    roles: ["operator", "depot", "planner", "commuter"],
+    items: [
+      { href: "/passenger", label: "Passenger", icon: Users },
+    ],
+  },
 ];
+
+const ALL_NAV = NAV_GROUPS.flatMap((g) => g.items);
+
+const ROLE_META: Record<RoleId, { label: string; abbr: string; sub: string }> = {
+  operator: { label: "CCC Operator", abbr: "OP", sub: "Shift B · Pune CCC" },
+  depot: { label: "Depot Manager", abbr: "DM", sub: "Swargate · Fleet & Crew" },
+  planner: { label: "Network Planner", abbr: "NP", sub: "Scheduling & Routes" },
+  commuter: { label: "Commuter", abbr: "CM", sub: "Public portal view" },
+};
 
 export default function Shell({ children }: { children: React.ReactNode }) {
   const path = usePathname();
-  const { region, setRegion, regions, connected, kpis } = useLive();
+  const router = useRouter();
+  const { region, setRegion, regions, connected, kpis, alertFeed, theme, toggleTheme, role, setRole } = useLive();
   const [time, setTime] = useState("");
-  const [menuOpen, setMenuOpen] = useState(false);
+  const [openPath, setOpenPath] = useState<string | null>(null);
+  const [dismissedId, setDismissedId] = useState<string | null>(null);
+  const [mountMs, setMountMs] = useState(0);
+  const menuOpen = openPath === path;
+
+  const isCommuterPage = path.startsWith("/passenger") || path.startsWith("/track");
+  const isOperatorSurface = !isCommuterPage && role !== "commuter";
+  const [openAlerts] = usePoll<Alert[]>(isOperatorSurface ? `/api/alerts?state=${region}&status=open&limit=25` : null, 8000);
 
   useEffect(() => {
     const f = () => setTime(new Date().toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit", hour12: false, timeZone: "Asia/Kolkata" }));
-    f();
+    const raf = requestAnimationFrame(() => {
+      setMountMs(Date.now());
+      f();
+    });
     const id = setInterval(f, 15000);
-    return () => clearInterval(id);
+    return () => {
+      cancelAnimationFrame(raf);
+      clearInterval(id);
+    };
   }, []);
 
   useEffect(() => {
-    setMenuOpen(false);
-  }, [path]);
+    if (!menuOpen) return;
+    const previous = document.activeElement as HTMLElement | null;
+    const oldOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    const drawer = document.querySelector<HTMLElement>(".app-drawer");
+    drawer?.querySelector<HTMLButtonElement>("button")?.focus();
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setOpenPath(null);
+      if (event.key !== "Tab" || !drawer) return;
+      const items = Array.from(drawer.querySelectorAll<HTMLElement>('a[href],button,select,input,[tabindex="0"]')).filter((item) => !item.hasAttribute("disabled"));
+      const first = items[0], last = items[items.length - 1];
+      if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last?.focus(); }
+      else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first?.focus(); }
+    };
+    document.addEventListener("keydown", onKey);
+    return () => { document.body.style.overflow = oldOverflow; document.removeEventListener("keydown", onKey); previous?.focus(); };
+  }, [menuOpen]);
 
   const current = regions.find((r) => r.code === region);
-  const currentNav = NAV.find((n) => (n.href === "/" ? path === "/" : path.startsWith(n.href))) ?? NAV[0];
+  const currentNav = ALL_NAV.find((n) => (n.href === "/" ? path === "/" : path.startsWith(n.href))) ?? ALL_NAV[0];
+  const visibleGroups = NAV_GROUPS.filter((g) => g.roles.includes(role));
+  const roleInfo = ROLE_META[role];
+
+  const openAlertMap = new Map((openAlerts ?? []).map((a) => [a.id, a]));
+  const candidateBanner = isOperatorSurface
+    ? [...alertFeed, ...(openAlerts ?? [])].find((a) => {
+        if (a.severity !== "critical" || a.status !== "new" || a.id === dismissedId) return false;
+        const fresh = openAlertMap.get(a.id);
+        if (fresh && fresh.status !== "new") return false;
+        return mountMs > 0 && new Date(a.ts).getTime() >= mountMs - 60000;
+      }) ?? null
+    : null;
+
+  function onRoleChange(next: RoleId) {
+    setRole(next);
+    if (next === "commuter" && !path.startsWith("/passenger")) {
+      router.push("/passenger");
+    } else if (next !== "commuter" && path.startsWith("/passenger")) {
+      router.push(next === "depot" ? "/depot" : "/");
+    }
+  }
 
   const navLinks = (
-    <nav className="flex flex-1 flex-col gap-1 px-3 pb-3" aria-label="Main">
-      {NAV.map(({ href, label, icon: Icon, badge }) => {
-        const active = href === "/" ? path === "/" : path.startsWith(href);
-        return (
-          <Link
-            key={href}
-            href={href}
-            className={clsx(
-              "flex min-h-11 items-center justify-between gap-2.5 rounded-xl px-3 text-[13.5px] font-medium whitespace-nowrap transition-all",
-              active
-                ? "bg-blue-600/10 text-blue-700 shadow-[inset_0_0_0_1px_rgba(37,99,235,0.14)]"
-                : "text-slate-600 hover:bg-slate-900/[0.04] hover:text-slate-900",
-            )}
-          >
-            <span className="flex items-center gap-3">
-              <Icon size={17} className={active ? "text-blue-600" : "text-slate-400"} />
-              {label}
-            </span>
-            {badge && !!kpis?.open_alerts && (
-              <span className={clsx(
-                "rounded-full px-1.5 py-0.5 text-[10px] font-semibold tabular",
-                kpis.critical_open > 0 ? "bg-rose-100 text-rose-700" : "bg-amber-100 text-amber-700",
-              )}>
-                {kpis.open_alerts}
-              </span>
-            )}
-          </Link>
-        );
-      })}
+    <nav className="flex flex-1 flex-col gap-3 px-3 pb-3" aria-label="Main">
+      {visibleGroups.map((group) => (
+        <div key={group.title}>
+          <div className="px-3 pb-1 pt-1 text-[10px] font-semibold uppercase tracking-[0.1em] text-slate-400">
+            {group.title}
+          </div>
+          <div className="flex flex-col gap-0.5">
+            {group.items.map(({ href, label, icon: Icon, badge }) => {
+              const active = href === "/" ? path === "/" : path.startsWith(href);
+              return (
+                <a
+                  key={href}
+                  href={href}
+                  aria-current={active ? "page" : undefined}
+                  onClick={() => setOpenPath(null)}
+                  className={clsx(
+                    "flex min-h-10 items-center justify-between gap-2.5 rounded-xl px-3 text-[13.5px] font-medium whitespace-nowrap transition-all",
+                    active
+                      ? "bg-blue-600/12 text-blue-600 shadow-[inset_0_0_0_1px_rgba(37,99,235,0.18)]"
+                      : "text-slate-600 hover:bg-slate-900/[0.04] hover:text-slate-900",
+                  )}
+                >
+                  <span className="flex items-center gap-3">
+                    <Icon size={17} className={active ? "text-blue-500" : "text-slate-400"} />
+                    {label}
+                  </span>
+                  {badge && isOperatorSurface && !!kpis?.open_alerts && (
+                    <span className={clsx(
+                      "rounded-full px-1.5 py-0.5 text-[10px] font-semibold tabular",
+                      kpis.critical_open > 0 ? "bg-rose-100 text-rose-700" : "bg-amber-100 text-amber-700",
+                    )}>
+                      {kpis.open_alerts}
+                    </span>
+                  )}
+                </a>
+              );
+            })}
+          </div>
+        </div>
+      ))}
     </nav>
   );
 
   const sidebarFooter = (
-    <div className="border-t border-slate-200/60 p-4">
+    <div className="border-t border-slate-200/60 p-4 space-y-3">
       <div className="rounded-xl bg-white/70 p-3 ring-1 ring-slate-900/[0.05]">
         <div className="flex items-center gap-1.5 text-[11.5px] font-medium text-slate-600">
           <Sparkles size={13} className="text-blue-500" />
@@ -83,13 +182,30 @@ export default function Shell({ children }: { children: React.ReactNode }) {
           {current ? `Phase ${current.phase} · ${current.depots} depots · ${current.routes} routes` : "All-India network"}
         </div>
       </div>
-      <div className="mt-3 flex items-center gap-2.5 px-1">
-        <div className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-blue-50 text-[11px] font-semibold text-blue-700 ring-1 ring-blue-200/70">
-          OP
-        </div>
-        <div className="min-w-0 text-[12px] leading-tight">
-          <div className="truncate font-semibold text-slate-800">CCC Operator 1</div>
-          <div className="truncate text-[11px] text-slate-400">Shift B · Pune CCC</div>
+
+      <div className="space-y-1.5 px-0.5">
+        <label className="block text-[10px] font-semibold uppercase tracking-[0.09em] text-slate-400">
+          Active persona
+          <select
+            aria-label="Active persona"
+            value={role}
+            onChange={(e) => onRoleChange(e.target.value as RoleId)}
+            className="mt-1 min-h-8 w-full cursor-pointer rounded-lg border border-slate-200/80 bg-white/85 px-2 text-[12px] font-medium text-slate-700 outline-none focus:border-blue-500"
+          >
+            {Object.entries(ROLE_META).map(([id, meta]) => (
+              <option key={id} value={id}>{meta.label}</option>
+            ))}
+          </select>
+        </label>
+
+        <div className="flex items-center gap-2.5 pt-1">
+          <div className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-blue-50 text-[11px] font-semibold text-blue-700 ring-1 ring-blue-200/70">
+            {roleInfo.abbr}
+          </div>
+          <div className="min-w-0 text-[12px] leading-tight">
+            <div className="truncate font-semibold text-slate-800">{roleInfo.label}</div>
+            <div className="truncate text-[11px] text-slate-400">{roleInfo.sub}</div>
+          </div>
         </div>
       </div>
     </div>
@@ -98,7 +214,7 @@ export default function Shell({ children }: { children: React.ReactNode }) {
   return (
     <div className="flex min-h-screen w-full overflow-x-clip flex-col md:flex-row">
       {/* Desktop Sticky Frosted Glass Sidebar */}
-      <aside className="hidden md:sticky md:top-0 md:flex md:h-screen md:w-60 md:shrink-0 md:flex-col md:overflow-y-auto md:border-r md:border-slate-200/70 md:bg-white/65 md:backdrop-blur-2xl">
+      <aside className="app-sidebar hidden md:sticky md:top-0 md:flex md:h-screen md:w-60 md:shrink-0 md:flex-col md:overflow-y-auto md:border-r md:border-slate-200/70 md:bg-white/65 md:backdrop-blur-2xl">
         <div className="flex items-center gap-2.5 px-5 py-5">
           <div className="grid h-9 w-9 place-items-center rounded-xl bg-gradient-to-br from-blue-500 to-blue-700 text-white shadow-sm shadow-blue-600/25">
             <Bus size={18} />
@@ -108,9 +224,6 @@ export default function Shell({ children }: { children: React.ReactNode }) {
             <div className="text-[10px] font-semibold uppercase tracking-[0.12em] text-slate-400">Transport, in sync</div>
           </div>
         </div>
-        <div className="px-5 pb-2 pt-1 text-[10px] font-semibold uppercase tracking-[0.1em] text-slate-400">
-          Workspace
-        </div>
         {navLinks}
         {sidebarFooter}
       </aside>
@@ -118,8 +231,8 @@ export default function Shell({ children }: { children: React.ReactNode }) {
       {/* Mobile Slide-Over Navigation Drawer */}
       {menuOpen && (
         <div className="fixed inset-0 z-50 flex md:hidden">
-          <div className="fixed inset-0 bg-slate-900/25 backdrop-blur-xs" onClick={() => setMenuOpen(false)} />
-          <aside className="relative z-10 flex h-full w-72 max-w-[82vw] flex-col border-r border-white/80 bg-white/90 backdrop-blur-2xl shadow-2xl">
+          <div className="fixed inset-0 bg-slate-900/25 backdrop-blur-xs" onClick={() => setOpenPath(null)} />
+          <aside role="dialog" aria-modal="true" aria-label="Navigation" className="app-drawer relative z-10 flex h-full w-72 max-w-[82vw] flex-col border-r border-slate-200/70 bg-white/95 backdrop-blur-2xl shadow-2xl">
             <div className="flex items-center justify-between px-5 py-4 border-b border-slate-200/60">
               <div className="flex items-center gap-2.5">
                 <div className="grid h-8 w-8 place-items-center rounded-xl bg-gradient-to-br from-blue-500 to-blue-700 text-white">
@@ -132,16 +245,13 @@ export default function Shell({ children }: { children: React.ReactNode }) {
               </div>
               <button
                 aria-label="Close navigation menu"
-                onClick={() => setMenuOpen(false)}
+                onClick={() => setOpenPath(null)}
                 className="grid h-9 w-9 cursor-pointer place-items-center rounded-xl text-slate-500 hover:bg-slate-900/5"
               >
                 <X size={18} />
               </button>
             </div>
-            <div className="px-5 pb-2 pt-3 text-[10px] font-semibold uppercase tracking-[0.1em] text-slate-400">
-              Workspace
-            </div>
-            <div className="flex-1 overflow-y-auto">{navLinks}</div>
+            <div className="flex-1 overflow-y-auto pt-2">{navLinks}</div>
             {sidebarFooter}
           </aside>
         </div>
@@ -149,29 +259,29 @@ export default function Shell({ children }: { children: React.ReactNode }) {
 
       {/* Main Content Area */}
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="sticky top-0 z-30 flex items-center justify-between gap-2 border-b border-slate-200/60 bg-white/65 px-4 py-2.5 backdrop-blur-xl sm:px-6 sm:py-3">
+        <header className="app-topbar sticky top-0 z-30 flex items-center justify-between gap-2 border-b border-slate-200/60 bg-white/65 px-4 py-2.5 backdrop-blur-xl sm:px-6 sm:py-3">
           <div className="flex items-center gap-2.5 min-w-0">
             <button
               aria-label="Open navigation menu"
-              onClick={() => setMenuOpen(true)}
+              onClick={() => setOpenPath(path)}
               className="grid h-9 w-9 shrink-0 cursor-pointer place-items-center rounded-xl bg-white/80 text-slate-700 ring-1 ring-slate-900/[0.06] md:hidden"
             >
               <Menu size={18} />
             </button>
-            <div className="flex items-center gap-1.5 text-[12.5px] text-slate-400 truncate">
-              <span className="hidden sm:inline">Workspace</span>
+            <div className="app-breadcrumb flex items-center gap-1.5 text-[12.5px] text-slate-400 truncate">
+              <span className="hidden sm:inline">{roleInfo.label}</span>
               <span className="hidden sm:inline">/</span>
               <span className="font-semibold text-slate-800 truncate">{currentNav.label}</span>
             </div>
           </div>
 
-          <div className="flex items-center gap-2 sm:gap-3 shrink-0">
-            <label className="flex items-center rounded-full bg-white/85 px-2.5 py-1.5 text-[12px] text-slate-500 ring-1 ring-slate-900/[0.06] shadow-2xs sm:px-3">
+          <div className="app-topbar-actions flex min-w-0 items-center gap-2 sm:gap-3">
+            <label className="app-region flex min-w-0 items-center rounded-full bg-white/85 px-2.5 py-1.5 text-[12px] text-slate-500 ring-1 ring-slate-900/[0.06] shadow-2xs sm:px-3">
               <select
                 aria-label="Region"
                 value={region}
                 onChange={(e) => setRegion(e.target.value)}
-                className="max-w-[130px] cursor-pointer truncate bg-transparent text-[12px] font-medium text-slate-700 outline-none sm:max-w-none sm:text-[12.5px]"
+                className="max-w-[125px] cursor-pointer truncate bg-transparent text-[12px] font-medium text-slate-700 outline-none sm:max-w-none sm:text-[12.5px]"
               >
                 <option value="ALL">All India</option>
                 {regions.map((r) => (
@@ -182,13 +292,31 @@ export default function Shell({ children }: { children: React.ReactNode }) {
               </select>
             </label>
 
-            <span
-              title={connected ? "Live feed connected" : "Reconnecting"}
-              className="flex items-center gap-1.5 rounded-full bg-white/85 px-2.5 py-1.5 text-[12px] font-medium text-slate-600 ring-1 ring-slate-900/[0.06] sm:px-3"
+            <button
+              type="button"
+              onClick={toggleTheme}
+              aria-label={theme === "dark" ? "Switch to Light theme" : "Switch to CCC Dark Wall theme"}
+              title={theme === "dark" ? "Light theme" : "CCC Dark Wall theme"}
+              className="flex min-h-8 cursor-pointer items-center gap-1.5 rounded-full bg-white/85 px-2.5 py-1 text-[12px] font-medium text-slate-700 ring-1 ring-slate-900/[0.06] transition-colors hover:bg-white sm:px-3"
             >
-              <span className={clsx("h-2 w-2 rounded-full", connected ? "bg-emerald-500" : "bg-rose-500")} />
-              <span className="hidden sm:inline">{connected ? "Connected" : "Reconnecting…"}</span>
-            </span>
+              {theme === "dark" ? <Sun size={14} className="text-amber-400" /> : <Moon size={14} className="text-slate-600" />}
+              <span className="hidden sm:inline">{theme === "dark" ? "Light" : "CCC Dark"}</span>
+            </button>
+
+            {isOperatorSurface ? (
+              <span
+                title={connected ? "Live feed connected" : "Reconnecting"}
+                className="app-connection hidden sm:flex items-center gap-1.5 rounded-full bg-white/85 px-2.5 py-1.5 text-[12px] font-medium text-slate-600 ring-1 ring-slate-900/[0.06] sm:px-3"
+              >
+                <span className={clsx("h-2 w-2 rounded-full", connected ? "bg-emerald-500" : "bg-rose-500")} />
+                <span className="hidden sm:inline">{connected ? "Connected" : "Reconnecting…"}</span>
+              </span>
+            ) : (
+              <span className="hidden items-center gap-1.5 rounded-full bg-white/85 px-3 py-1.5 text-[12px] font-medium text-slate-600 ring-1 ring-slate-900/[0.06] sm:flex">
+                <span className="h-2 w-2 rounded-full bg-emerald-500" />
+                Live ETA
+              </span>
+            )}
 
             {time && (
               <span className="hidden font-mono text-[12px] text-slate-500 tabular lg:inline" aria-label="India Standard Time">
@@ -196,25 +324,68 @@ export default function Shell({ children }: { children: React.ReactNode }) {
               </span>
             )}
 
-            <Link
-              href="/safety"
-              aria-label={`${kpis?.new_alerts ?? 0} new alerts`}
-              className="relative grid h-9 w-9 place-items-center rounded-full bg-white/85 text-slate-600 ring-1 ring-slate-900/[0.06] transition-colors hover:bg-white hover:text-slate-900"
-            >
-              <Bell size={16} />
-              {!!kpis?.new_alerts && (
-                <span className={clsx(
-                  "absolute -right-1 -top-1 min-w-4.5 rounded-full bg-rose-600 px-1 text-center text-[10px] font-bold text-white",
-                  kpis.critical_open > 0 && "pulse-red",
-                )}>
-                  {kpis.new_alerts}
-                </span>
-              )}
-            </Link>
+            {isOperatorSurface && (
+              <Link
+                href="/safety"
+                aria-label={`${kpis?.new_alerts ?? 0} new alerts`}
+                className="relative grid h-9 w-9 place-items-center rounded-full bg-white/85 text-slate-600 ring-1 ring-slate-900/[0.06] transition-colors hover:bg-white hover:text-slate-900"
+              >
+                <Bell size={16} />
+                {!!kpis?.new_alerts && (
+                  <span className={clsx(
+                    "absolute -right-1 -top-1 min-w-4.5 rounded-full bg-rose-600 px-1 text-center text-[10px] font-bold text-white",
+                    kpis.critical_open > 0 && "pulse-red",
+                  )}>
+                    {kpis.new_alerts}
+                  </span>
+                )}
+              </Link>
+            )}
           </div>
         </header>
 
-        <main className="mx-auto w-full max-w-[1380px] min-w-0 flex-1 px-4 py-5 sm:px-6 sm:py-7">
+        <main className="app-main mx-auto w-full max-w-[1380px] min-w-0 flex-1 px-4 py-5 sm:px-6 sm:py-7">
+          {candidateBanner && (
+            <div
+              role="alert"
+              className="app-alert glass mb-5 flex flex-wrap items-center gap-3 rounded-2xl border-rose-200 bg-rose-50/85 px-4 py-3 slide-in"
+            >
+              <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-rose-600 text-white pulse-red">
+                <Siren size={18} />
+              </span>
+              <div className="min-w-0 flex-1">
+                <div className="text-[13.5px] font-semibold text-rose-950">
+                  {candidateBanner.title} · {candidateBanner.bus_id} ({candidateBanner.reg})
+                </div>
+                <div className="text-[12px] text-rose-700">
+                  {candidateBanner.detail} · Route {candidateBanner.route}
+                  {candidateBanner.erss ? " · simulated ERSS alert — not connected" : ""}
+                </div>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <Link
+                  href={`/fleet?bus=${encodeURIComponent(candidateBanner.bus_id)}&drawer=1`}
+                  className="inline-flex min-h-9 items-center gap-1.5 rounded-xl bg-rose-600 px-3.5 text-[13px] font-medium text-white shadow-sm shadow-rose-600/20 hover:bg-rose-700"
+                >
+                  Open live video
+                </Link>
+                <Link
+                  href="/safety"
+                  className="inline-flex min-h-9 items-center rounded-xl border border-rose-200/80 bg-white/85 px-3 text-[12.5px] font-medium text-rose-700 hover:bg-white"
+                >
+                  Safety queue
+                </Link>
+                <button
+                  type="button"
+                  onClick={() => setDismissedId(candidateBanner.id)}
+                  className="min-h-9 cursor-pointer rounded-xl px-2.5 text-[12.5px] font-medium text-slate-500 hover:bg-slate-900/5 hover:text-slate-900"
+                >
+                  Dismiss
+                </button>
+              </div>
+            </div>
+          )}
+
           {children}
         </main>
 

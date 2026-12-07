@@ -1,8 +1,8 @@
 export const API = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000";
 export const WS = API.replace(/^http/, "ws");
 
-export async function get<T>(path: string): Promise<T> {
-  const r = await fetch(`${API}${path}`, { cache: "no-store" });
+export async function get<T>(path: string, signal?: AbortSignal): Promise<T> {
+  const r = await fetch(`${API}${path}`, { cache: "no-store", signal });
   if (!r.ok) throw new Error(`${r.status} ${path}`);
   return r.json();
 }
@@ -13,7 +13,15 @@ export async function send<T>(path: string, body: unknown, method = "POST"): Pro
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(body),
   });
-  if (!r.ok) throw new Error((await r.text()) || `${r.status}`);
+  if (!r.ok) {
+    const raw = await r.text();
+    let message = raw || `${r.status}`;
+    try {
+      const parsed = JSON.parse(raw);
+      if (parsed?.detail) message = typeof parsed.detail === "string" ? parsed.detail : JSON.stringify(parsed.detail);
+    } catch { /* A non-JSON server error is still shown to the user. */ }
+    throw new Error(message);
+  }
   return r.json();
 }
 
@@ -49,7 +57,8 @@ export type Alert = {
 
 export type Ticket = {
   id: string; ts: string; bus_id: string; route: string; state: string; depot: string; from: string; to: string;
-  km: number; pax: number; fare: number; amount: number; mode: string; conductor: string; qr?: string;
+  from_id?: string; to_id?: string; km: number; pax: number; fare: number; amount: number; mode: string; conductor: string; qr?: string;
+  channel?: string; concession_id?: string; concession_name?: string; gross_amount?: number; discount_amount?: number; qr_status?: string;
 };
 
 export type Route = {
@@ -57,7 +66,7 @@ export type Route = {
   path: [number, number][]; length: number; buses: number;
 };
 
-export type Stop = { id: string; name: string; lat: number; lng: number; state: string };
+export type Stop = { id: string; name: string; name_mr?: string; name_hi?: string; lat: number; lng: number; state: string };
 
 export type Depot = {
   code: string; name: string; state: string; division: string; lat: number; lng: number;
@@ -75,14 +84,63 @@ export function inr(n: number, compact = true) {
   return `₹${Math.round(n)}`;
 }
 export const num = (n: number) => Math.round(n).toLocaleString("en-IN");
-export function ago(ts: string) {
-  const s = Math.max(0, (Date.now() - new Date(ts).getTime()) / 1000);
+export function ago(ts: string, nowMs?: number) {
+  const ref = nowMs ?? Date.now();
+  const s = Math.max(0, (ref - new Date(ts).getTime()) / 1000);
   if (s < 60) return `${Math.round(s)}s ago`;
   if (s < 3600) return `${Math.round(s / 60)}m ago`;
   return `${Math.round(s / 3600)}h ago`;
 }
 export const clock = (ts: string) =>
-  new Date(ts).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false });
+  new Date(ts).toLocaleTimeString("en-IN", { hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false, timeZone: "Asia/Kolkata" });
+export const istDateTime = (ts: string, opts?: Intl.DateTimeFormatOptions) =>
+  new Date(ts).toLocaleString("en-IN", { timeZone: "Asia/Kolkata", ...opts });
+export const istDate = (offsetDays = 0) =>
+  new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Kolkata" }).format(new Date(Date.now() + offsetDays * 864e5));
+export const istHour = () =>
+  Number(new Intl.DateTimeFormat("en-US", { timeZone: "Asia/Kolkata", hour: "2-digit", hour12: false }).format(new Date())) % 24;
+
+const FARES: Record<string, [number, number]> = {
+  Ordinary: [1.45, 10],
+  "Semi-luxury": [1.95, 15],
+  "AC Seater": [2.6, 25],
+  "E-bus": [2.2, 20],
+};
+
+function haversineKm(a: [number, number], b: [number, number]): number {
+  const rad = Math.PI / 180;
+  const [lat1, lon1, lat2, lon2] = [a[0] * rad, a[1] * rad, b[0] * rad, b[1] * rad];
+  const d = Math.sin((lat2 - lat1) / 2) ** 2 + Math.cos(lat1) * Math.cos(lat2) * Math.sin((lon2 - lon1) / 2) ** 2;
+  return 6371 * 2 * Math.asin(Math.sqrt(d)) * 1.18;
+}
+
+export function estimateFare(
+  cls: string,
+  stopIds: string[],
+  stopLookup: Map<string, Stop>,
+  fromId: string,
+  toId: string,
+  pax: number,
+  mode = "App QR",
+): { km: number; fare: number; amount: number } | null {
+  if (mode === "Pass") return { km: 0, fare: 0, amount: 0 };
+  const fi = stopIds.indexOf(fromId);
+  const ti = stopIds.indexOf(toId);
+  if (fi === -1 || ti === -1 || fi === ti) return null;
+  const lo = Math.min(fi, ti);
+  const hi = Math.max(fi, ti);
+  let km = 0;
+  for (let i = lo; i < hi; i++) {
+    const s1 = stopLookup.get(stopIds[i]);
+    const s2 = stopLookup.get(stopIds[i + 1]);
+    if (!s1 || !s2) return null;
+    km += haversineKm([s1.lat, s1.lng], [s2.lat, s2.lng]);
+  }
+  const dist = km || 5;
+  const [fareKm, base] = FARES[cls] ?? FARES.Ordinary;
+  const fare = Math.round((base + dist * fareKm) / 5) * 5;
+  return { km: Math.round(dist * 10) / 10, fare, amount: fare * pax };
+}
 
 export const ADH_COLOR: Record<string, string> = {
   on_time: "#10b981", late: "#f59e0b", early: "#0ea5e9", layover: "#94a3b8", breakdown: "#ef4444", depot: "#64748b",
@@ -96,4 +154,18 @@ export const SEV_COLOR: Record<string, string> = {
 export const AI_LABEL: Record<string, string> = {
   fatigue: "Fatigue", distraction: "Phone use", collision_warning: "Collision warning", overcrowding: "Overcrowding",
   camera_tamper: "Camera tamper", seatbelt: "No seat belt", smoking: "Smoking",
+};
+
+export type ThemeMode = "light" | "dark";
+export type RoleId = "operator" | "depot" | "planner" | "commuter";
+
+export const CHART_TIP = {
+  contentStyle: {
+    background: "var(--tip-bg)",
+    border: "1px solid var(--tip-border)",
+    borderRadius: 12,
+    fontSize: 12,
+    color: "var(--tip-text)",
+  },
+  labelStyle: { color: "var(--tip-label)" },
 };
