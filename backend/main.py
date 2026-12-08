@@ -1,5 +1,6 @@
 """Cygnex ITMS prototype API (FastAPI). Run: uvicorn main:app --reload --port 8000"""
 from __future__ import annotations
+from scope_rules import assigned_depot
 
 import asyncio
 import csv
@@ -53,14 +54,18 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(title="Cygnex ITMS API", version="0.1.0", lifespan=lifespan)
 from rbac import DemoRBACMiddleware
-app.add_middleware(DemoRBACMiddleware)
+app.add_middleware(DemoRBACMiddleware,sim_provider=lambda:sim)
 app.add_middleware(CORSMiddleware, allow_origins=CORS_ORIGINS, allow_methods=["*"], allow_headers=["*"])
 
 StateQ = Query("MH", description="State code, or ALL for all-India")
 
 
 def check_state(state: str) -> str:
+    from scope_rules import current_scope
     state = state.upper()
+    if current_scope.get().get('role') in ('operator','depot','planner'):
+        if state not in ('MH','ALL'):raise HTTPException(403,'Region is outside your assigned Maharashtra network')
+        state='MH' 
     if state != "ALL" and state not in sim.states:
         raise HTTPException(404, "Unknown state")
     return state
@@ -93,7 +98,7 @@ def stops(state: str = StateQ, q: str = ""):
 
 @app.get("/api/depots")
 def depots(state: str = StateQ):
-    return sim.get_depots(check_state(state))
+    return [d for d in sim.get_depots(check_state(state)) if not assigned_depot() or d["code"]==assigned_depot()]
 
 
 @app.get("/api/depots/{code}")
@@ -105,7 +110,7 @@ def depot(code: str):
 
 @app.get("/api/buses")
 def buses(state: str = StateQ):
-    return sim.get_buses(check_state(state))
+    return [b for b in sim.get_buses(check_state(state)) if not assigned_depot() or b["depot"]==assigned_depot()]
 
 
 @app.get("/api/buses/{bus_id}")
@@ -196,6 +201,9 @@ def ticket(body: TicketIn, request: Request):
         raise HTTPException(409, str(exc))
     if not t:
         raise HTTPException(400, "Invalid bus or stops")
+    if request.state.demo_role=="commuter":
+        with sim._lock:sim.ticket_index[t["id"]]["owner_id"]="COMMUTER-DEMO"
+        t["owner_id"]="COMMUTER-DEMO"
     notify_ws()
     return t
 
@@ -217,7 +225,8 @@ def eta(stop_id: str, accessible_only: bool = False):
 
 @app.get("/api/jobcards")
 def jobcards(state: str = StateQ):
-    return sim.get_jobcards(check_state(state))
+    rows=sim.get_jobcards(check_state(state))
+    return [r for r in rows if not assigned_depot() or r.get('depot')==assigned_depot()]
 
 
 class JobIn(BaseModel):
@@ -403,7 +412,7 @@ def alert_sop_step(alert_id: str, step_id: str, body: SopStepIn):
 
 @app.get("/api/compliance")
 def compliance(state: str = StateQ, depot: Optional[str] = None):
-    return sim.get_compliance(check_state(state), depot=depot)
+    return sim.get_compliance(check_state(state), depot=assigned_depot() or depot)
 
 
 @app.post("/api/compliance/{bus_id}/panic-test")
@@ -416,7 +425,7 @@ def compliance_panic_test(bus_id: str):
 
 @app.get("/api/compliance/export")
 def compliance_export(state: str = StateQ, depot: Optional[str] = None):
-    data = sim.get_compliance(check_state(state), depot=depot)
+    data = sim.get_compliance(check_state(state), depot=assigned_depot() or depot)
     buf = io.StringIO()
     w = csv.writer(buf)
     w.writerow(["bus_id", "reg", "route", "depot", "imei", "model", "esim", "cert_expiry",
@@ -555,7 +564,7 @@ class OndcBookIn(BaseModel):
 
 
 @app.post("/api/ondc/book")
-def ondc_book(body: OndcBookIn):
+def ondc_book(body: OndcBookIn,request: Request):
     try:
         t = sim.book_ondc_ticket(body.buyer_app, body.bus_id, body.from_stop, body.to_stop,
                                  body.pax, body.concession_id, body.card_id, body.age, body.eligibility_confirmed)
@@ -563,6 +572,8 @@ def ondc_book(body: OndcBookIn):
         raise HTTPException(409, str(exc))
     if not t:
         raise HTTPException(400, "Invalid bus or stops")
+    with sim._lock:sim.ticket_index[t["id"]]["owner_id"]="COMMUTER-DEMO"
+    t["owner_id"]="COMMUTER-DEMO"
     notify_ws()
     return t
 
@@ -638,7 +649,11 @@ def passenger_sos(body: PassengerSosIn):
 
 @app.get("/api/grievances")
 def grievances(state: str = StateQ, status: Optional[Literal["Open", "Assigned", "Resolved"]] = None):
-    return sim.get_grievances(check_state(state), status=status)
+    result=sim.get_grievances(check_state(state),status=status)
+    if assigned_depot():
+        result['items']=[g for g in result['items'] if g['depot']==assigned_depot()]
+        rows=result['items'];result['summary']={'total':len(rows),'open':sum(g['status']=='Open' for g in rows),'assigned':sum(g['status']=='Assigned' for g in rows),'resolved':sum(g['status']=='Resolved' for g in rows)}
+    return result
 
 
 class GrievanceIn(BaseModel):
@@ -647,13 +662,25 @@ class GrievanceIn(BaseModel):
     description: str = Field(..., min_length=3, max_length=400)
     reporter: str = Field("Commuter", min_length=1, max_length=80)
     ticket_id: Optional[str] = None
+    attachment_id: Optional[str] = None
 
 
 @app.post("/api/grievances")
-def grievance_add(body: GrievanceIn):
+def grievance_add(body: GrievanceIn,request: Request):
+    evidence=upload_store.get(body.attachment_id) if body.attachment_id else None
+    if body.attachment_id and (not evidence or evidence['purpose']!='grievance' or not upload_store.allowed(evidence,request.state.demo_role)):raise HTTPException(403,'Invalid complaint attachment')
+    if body.ticket_id and sim.ticket_index.get(body.ticket_id,{}).get('owner_id')!='COMMUTER-DEMO':raise HTTPException(403,'Ticket is not part of your account')
+    if body.ticket_id and sim.ticket_index[body.ticket_id].get('bus_id')!=body.bus_id:raise HTTPException(409,'Selected ticket belongs to another bus')
     g = sim.submit_grievance(body.bus_id, body.category, body.description, body.reporter, body.ticket_id)
     if not g:
         raise HTTPException(404, "Unknown bus")
+    with sim._lock:
+        stored=next(row for row in sim.grievances if row['id']==g['id'])
+        stored['owner_id']='COMMUTER-DEMO';g['owner_id']='COMMUTER-DEMO'
+        if evidence:
+            ref={k:evidence[k] for k in ('id','name','mime','size')}
+            stored['attachments']=[ref];g['attachments']=[ref]
+            upload_store.bind_depot(evidence['id'],stored['depot'])
     notify_ws()
     return g
 
@@ -834,15 +861,28 @@ class CrewBreakdownIn(BaseModel):
     depot: str = Field(..., min_length=2)
     crew_id: str = Field(..., min_length=2)
     issue: str = Field(..., min_length=3, max_length=240)
-    photo_name: str = Field("bus_issue.jpg", max_length=80)
+    photo_name: str = Field("", max_length=120)
+    attachment_id: Optional[str] = None
 
 
 @app.post("/api/crew/breakdown")
-def crew_app_breakdown(body: CrewBreakdownIn):
+def crew_app_breakdown(body: CrewBreakdownIn, request: Request):
+    evidence=None
+    if body.attachment_id:
+        evidence=upload_store.get(body.attachment_id)
+        if not evidence or evidence['purpose']!='breakdown' or not upload_store.allowed(evidence,request.state.demo_role):raise HTTPException(403,'Invalid breakdown attachment')
     try:
-        res = sim.submit_crew_breakdown(body.depot, body.crew_id, body.issue, body.photo_name)
+        res = sim.submit_crew_breakdown(body.depot, body.crew_id, body.issue, evidence["name"] if evidence else body.photo_name)
     except KeyError as exc:
         raise HTTPException(404, str(exc))
+    if evidence:
+        ref={k:evidence[k] for k in ('id','name','mime','size')}
+        with sim._lock:
+            for record in sim.jobcards:
+                if record['id']==res['jobcard']['id']:record.setdefault('attachments',[]).append(ref)
+            for record in sim.alerts:
+                if record['id']==res['alert']['id']:record.setdefault('attachments',[]).append(ref)
+        res['jobcard']['attachments']=[ref];res['alert']['attachments']=[ref]
     notify_ws()
     return res
 
@@ -974,8 +1014,10 @@ def bus_assist_pings(bus_id: str):
 
 
 @app.get("/api/lost-found")
-def lost_found(state: str = StateQ):
-    return sim.get_lost_found(check_state(state))
+def lost_found(request: Request,state: str = StateQ):
+    rows=sim.get_lost_found(check_state(state))
+    if request.state.demo_role=='commuter':return [r for r in rows if r.get('owner_id')=='COMMUTER-DEMO']
+    return [r for r in rows if r.get('depot')==assigned_depot()]
 
 
 class LostFoundIn(BaseModel):
@@ -986,10 +1028,14 @@ class LostFoundIn(BaseModel):
 
 
 @app.post("/api/lost-found")
-def lost_found_add(body: LostFoundIn):
+def lost_found_add(body: LostFoundIn,request: Request):
+    if request.state.demo_role=='commuter' and body.kind!='Lost':raise HTTPException(403,'Found items must be registered by the depot desk')
     res = sim.add_lost_found(body.kind, body.bus_id, body.item, body.contact)
-    if not res:
-        raise HTTPException(404, "Unknown bus")
+    if not res:raise HTTPException(404,'Unknown bus')
+    if request.state.demo_role=='commuter':
+        with sim._lock:
+            next(r for r in sim.lost_found if r['id']==res['id'])['owner_id']='COMMUTER-DEMO'
+        res['owner_id']='COMMUTER-DEMO'
     return res
 
 
@@ -1085,3 +1131,102 @@ def report_document(kind: str = "ops",state: str = StateQ,format: Literal["html"
     with sim._lock:text=report_csv(sim,kind,check_state(state),period)
     if format=="html":return HTMLResponse(report_html(kind,state,text))
     return Response(report_xlsx(text),media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",headers={"Content-Disposition":f'attachment; filename="cygnex_{kind}.xlsx"'})
+
+# Local file bytes and metadata survive restarts; operational simulator records remain in memory.
+from pathlib import Path
+from uploads import UploadStore
+from fastapi.responses import FileResponse
+upload_store=UploadStore(__import__('os').getenv('ITMS_UPLOAD_DIR',str(Path(__file__).parent/'data'/'uploads')))
+
+class UploadIn(BaseModel):
+    name: str = Field(...,min_length=1,max_length=160)
+    mime: str
+    data: str = Field(...,min_length=1,max_length=11184812)
+    purpose: Literal['breakdown','grievance','maintenance','lost-found']
+
+@app.post('/api/uploads')
+def upload_file(body: UploadIn,request: Request):
+    role=request.state.demo_role
+    if role=='commuter' and body.purpose not in ('grievance','lost-found'):raise HTTPException(403,'Attachment purpose is outside your role')
+    return upload_store.public(upload_store.save(body.name,body.mime,body.data,role,'MH-SWG' if role=='depot' else '',body.purpose))
+
+@app.get('/api/uploads/{upload_id}')
+def upload_metadata(upload_id: str,request: Request):
+    record=upload_store.get(upload_id)
+    if not record:raise HTTPException(404,'Attachment not found')
+    if not upload_store.allowed(record,request.state.demo_role):raise HTTPException(403,'Attachment outside your assigned scope')
+    return upload_store.public(record)
+
+@app.get('/api/uploads/{upload_id}/content')
+def upload_content(upload_id: str,token: str,download: bool=False):
+    if not upload_store.verify(upload_id,token):raise HTTPException(403,'Attachment link expired or invalid')
+    record=upload_store.get(upload_id)
+    if not record or not upload_store.path(record).is_file():raise HTTPException(404,'File not found')
+    return FileResponse(upload_store.path(record),media_type=record['mime'],filename=record['name'],content_disposition_type='attachment' if download or record['mime']=='application/pdf' else 'inline',headers={'X-Content-Type-Options':'nosniff','Cache-Control':'private, no-store'})
+
+@app.get('/api/commuter/tickets')
+def commuter_tickets():
+    import copy
+    with sim._lock:
+        return {'items':[copy.deepcopy(t) for t in reversed(list(sim.ticket_index.values())) if t.get('owner_id')=='COMMUTER-DEMO']}
+
+@app.get('/api/commuter/complaints')
+def commuter_complaints():
+    import copy
+    with sim._lock:return {'items':[copy.deepcopy(g) for g in sim.grievances if g.get('owner_id')=='COMMUTER-DEMO']}
+
+@app.get('/api/commuter/buses')
+def commuter_buses(state: str=StateQ):
+    return [{k:b.get(k) for k in ('id','reg','route','route_name','cls','st')} for b in sim.get_buses(check_state(state))]
+
+@app.get('/api/depots/{code}/report')
+def depot_report(code: str,format: Literal['csv','xlsx','html']='csv'):
+    from reporting import report_html,report_xlsx
+    if code not in sim.depots:raise HTTPException(404,'Unknown depot')
+    d=sim.depot(code);out=io.StringIO();w=csv.writer(out);w.writerow(['Type','Reference','Description','Status','Value'])
+    for key in ('buses','in_service','in_depot','breakdown','availability','km_operated','km_scheduled','revenue'):w.writerow(['Metric',code,key,'',d[key]])
+    def safe(value):
+        v=str(value)
+        return "'"+v if v.startswith(('=','+','-','@')) else v
+    for b in d['dispatch']:w.writerow(['Vehicle',b['bus'],safe(b['reg']),b['status'],b['soc'] if b['soc'] is not None else b['fuel']])
+    for j in d['jobcards']:w.writerow(['Maintenance',j['id'],safe(j['issue']),j['status'],j.get('parts_cost',0)])
+    text=out.getvalue()
+    if format=='html':return HTMLResponse(report_html('Depot operations',code,text))
+    if format=='xlsx':return Response(report_xlsx(text),media_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',headers={'Content-Disposition':f'attachment; filename="{code}-depot-report.xlsx"'})
+    return Response(text,media_type='text/csv',headers={'Content-Disposition':f'attachment; filename="{code}-depot-report.csv"'})
+
+# Connected feature extensions, authorized by the same persona middleware.
+from feature_extensions import inspect_vehicle,inspection_list,leave_coverage,compare_plan
+from pydantic import StrictBool
+
+class InspectionIn(BaseModel):
+    bus_id: str
+    checks: dict[str,StrictBool]
+    notes: str=Field('',max_length=500)
+    attachment_id: Optional[str]=None
+
+@app.get('/api/depots/{code}/inspections')
+def inspections(code: str):
+    if code not in sim.depots:raise HTTPException(404,'Unknown depot')
+    return {'items':inspection_list(sim,code)}
+
+@app.post('/api/depots/{code}/inspections')
+def inspection_submit(code: str,body: InspectionIn,request: Request):
+    bus=sim.buses.get(body.bus_id)
+    if not bus or bus['depot']!=code:raise HTTPException(404,'Vehicle is not assigned to this depot')
+    record=upload_store.get(body.attachment_id) if body.attachment_id else None
+    if body.attachment_id and (not record or record['purpose']!='maintenance' or not upload_store.allowed(record,request.state.demo_role)):raise HTTPException(403,'Invalid inspection evidence')
+    evidence={k:record[k] for k in ('id','name','mime','size')} if record else None
+    result=inspect_vehicle(sim,body.bus_id,body.checks,body.notes,evidence)
+    notify_ws()
+    return result
+
+@app.get('/api/crew/leave/{leave_id}/coverage')
+def coverage_preview(leave_id: str):
+    try:return leave_coverage(sim,leave_id)
+    except KeyError as exc:raise HTTPException(404,str(exc))
+
+@app.get('/api/planning/comparison')
+def planning_comparison(route: str):
+    try:return compare_plan(sim,route)
+    except KeyError as exc:raise HTTPException(404,str(exc))

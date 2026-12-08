@@ -5,10 +5,10 @@ export const ROLE_HOME: Record<RoleId, string> = {
   operator: "/workspace", depot: "/workspace", planner: "/workspace", commuter: "/workspace",
 };
 export const ROLE_PAGES: Record<RoleId, readonly string[]> = {
-  operator: ["/workspace", "/", "/operations", "/fleet", "/safety", "/compliance", "/india", "/ticketing", "/reports", "/grievances"],
+  operator: ["/workspace", "/", "/operations", "/fleet", "/safety", "/compliance", "/india", "/ticketing", "/broadcasts", "/reports", "/grievances"],
   depot: ["/workspace", "/depot", "/crew", "/compliance", "/grievances"],
-  planner: ["/workspace", "/planning", "/events", "/contracts", "/reports"],
-  commuter: ["/workspace", "/passenger", "/track"],
+  planner: ["/workspace", "/network", "/planning", "/events", "/contracts", "/reports"],
+  commuter: ["/workspace", "/favourite-journeys", "/my-tickets", "/wallet", "/saved-stops", "/my-complaints", "/lost-found", "/travel-help", "/passenger", "/track"],
 };
 export const ROLE_DESCRIPTION: Record<RoleId, string> = {
   operator: "Live fleet, dispatch, safety incidents and revenue operations.",

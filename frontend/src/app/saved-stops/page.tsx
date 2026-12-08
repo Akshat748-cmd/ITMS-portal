@@ -1,0 +1,8 @@
+"use client";
+import { useState } from "react";
+import { Heart, MapPin } from "lucide-react";
+import {Btn,Card,PageHead} from '@/components/ui';
+import {Stop} from '@/lib/api';
+import {useLive,usePoll} from '@/lib/live';
+import {useSavedStops} from '@/lib/saved-stops';
+export default function SavedStops(){const {region}=useLive();const [stops,,error]=usePoll<Stop[]>(`/api/stops?state=${region}`,0);const [ids,save]=useSavedStops();const [pick,setPick]=useState('');return <div className="space-y-5"><PageHead eyebrow="MY TRAVEL" title="Your usual stops." sub="Saved on this device and shared with the Home boarding-stop shortcuts."/><Card title="Save a boarding stop"><div className="flex flex-wrap gap-3"><select aria-label="Stop to save" className="module-input flex-1" value={pick||stops?.[0]?.id||''} onChange={e=>setPick(e.target.value)}>{stops?.map(s=><option key={s.id} value={s.id}>{s.name}</option>)}</select><Btn tone="primary" disabled={!stops?.length} onClick={()=>{const id=pick||stops?.[0]?.id;if(id)save(old=>[...new Set([...old,id])]);}}><Heart size={15}/>Save stop</Btn></div>{error&&<p role="alert">{error}</p>}</Card><div className="workspace-event-grid">{stops?.filter(s=>ids.includes(s.id)).map(s=><Card key={s.id} title={s.name}><div className="flex flex-wrap gap-3"><a href={`/passenger?stop=${encodeURIComponent(s.id)}`} className="workspace-action"><MapPin size={16}/>View arrivals</a><Btn onClick={()=>save(old=>old.filter(id=>id!==s.id))}>Remove</Btn></div></Card>)}</div>{!ids.length&&<Card><div className="workspace-empty"><Heart size={30}/><h2>No saved stops yet</h2><p>Add a stop above or use the heart on your Home search.</p></div></Card>}</div>;}

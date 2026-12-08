@@ -8,7 +8,7 @@ from sim import Sim
 from reporting import KINDS
 async def request(path,method='GET',data=None,query=None,role=None):
  from rbac import allowed_roles
- if role is None:role=next(iter(sorted(allowed_roles(method,path))), 'commuter')
+ if role is None:role='operator' if 'operator' in allowed_roles(method,path) else next(iter(sorted(allowed_roles(method,path))), 'commuter')
  body=json.dumps(data).encode() if data is not None else b'';msgs=[];sent=False
  async def receive():
   nonlocal sent
@@ -25,19 +25,21 @@ async def request(path,method='GET',data=None,query=None,role=None):
 
 class ApiTests(unittest.TestCase):
  def setUp(self):
-  main.sim=Sim();self.s=main.sim;self.b=next(b for b in self.s.buses.values() if b['state']=='MH' and b['status']=='running');self.r=self.s.routes[self.b['route']]
+  main.sim=Sim();self.s=main.sim;self.b=next(b for b in self.s.buses.values() if b['depot']=='MH-SWG' and b['status']=='running');self.r=self.s.routes[self.b['route']]
  def call(self,*args,**kwargs):return asyncio.run(request(*args,**kwargs))
- def test_all_47_read_endpoints(self):
-  share=self.s.create_trip_share(self.b['id'],self.r['stops'][0],self.r['stops'][-1]);params={'bus_id':self.b['id'],'alert_id':next(iter(self.s.alerts))['id'],'code':self.b['depot'],'depot_code':self.b['depot'],'stop_id':self.r['stops'][0],'card_id':'NCMC-4401','token':share['token']};count=0
+ def test_read_endpoints(self):
+  share=self.s.create_trip_share(self.b['id'],self.r['stops'][0],self.r['stops'][-1]);params={'bus_id':self.b['id'],'alert_id':next(iter(self.s.alerts))['id'],'code':self.b['depot'],'depot_code':self.b['depot'],'stop_id':self.r['stops'][0],'card_id':'NCMC-4401','token':share['token'],'leave_id':next(l['id'] for l in self.s.leave_requests if l['depot']=='MH-SWG')};count=0
   for endpoint in main.app.routes:
    if not getattr(endpoint,'path','').startswith('/api/') or 'GET' not in (getattr(endpoint,'methods',[]) or []):continue
    path=endpoint.path
+   if '/uploads/' in path:continue # Signed file routes have dedicated content tests.
    for k,v in params.items():path=path.replace('{'+k+'}',v)
    q={'state':'MH'}
-   if 'spares' in path:q['trip_id']=next(iter(self.s.trips))
+   if path=='/api/planning/comparison':q['route']=self.b['route']
+   if 'spares' in path:q['trip_id']=next(t['id'] for t in self.s.trips.values() if t['depot']=='MH-SWG')
    with self.subTest(path=path):self.assertEqual(self.call(path,query=q)[0],200)
    count+=1
-  self.assertEqual(count,47)
+  self.assertEqual(count,54)
  def test_ticket_boundary_and_claim_ledger(self):
   payload={'bus_id':self.b['id'],'from_stop':self.r['stops'][0],'to_stop':self.r['stops'][-1],'pax':1,'mode':'App QR'}
   status,t=self.call('/api/tickets','POST',payload,role='operator');self.assertEqual(status,200);self.assertEqual(t['payment_status'],'paid')

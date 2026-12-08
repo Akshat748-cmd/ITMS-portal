@@ -1,5 +1,6 @@
 "use client";
 
+import { AttachmentView } from "@/components/AttachmentUpload";
 import { useEffect, useState } from "react";
 import clsx from "clsx";
 import {
@@ -165,7 +166,7 @@ export default function AlertInbox({ alerts, onBus, onChanged, compact }: {
                 </span>
                 <span className="min-w-0 flex-1">
                   <span className="block truncate text-[13px] sm:text-[13.5px] font-semibold text-slate-900">{a.title}</span>
-                  <span className="block truncate text-[11.5px] sm:text-[12px] text-slate-500">{a.reg} · {a.bus_id} · {a.detail}</span>
+                  <span className="block truncate text-[11.5px] sm:text-[12px] text-slate-500">{a.reg} · {a.bus_id} · {a.detail}</span>{a.attachments?.map(file=><AttachmentView key={file.id} attachment={file}/>)}
                 </span>
                 <span className="flex shrink-0 items-center gap-2 sm:gap-2.5">
                   {!compact && <SevBadge sev={a.severity} />}

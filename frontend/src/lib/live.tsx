@@ -53,7 +53,7 @@ export function LiveProvider({ children }: { children: React.ReactNode }) {
       setSignedOut(localStorage.getItem("itms-signed-out") === "true");
       document.documentElement.dataset.density = localStorage.getItem("itms-density") ?? "comfortable";
       document.documentElement.dataset.reduceMotion = localStorage.getItem("itms-reduce-motion") ?? "false";
-      if (savedRegion) setRegionState(savedRegion);
+      setRegionState(savedRole === "commuter" && savedRegion ? savedRegion : "MH");
       if (savedTheme === "dark" || savedTheme === "light") {
         setThemeState(savedTheme);
         document.documentElement.classList.toggle("dark", savedTheme === "dark");
@@ -73,9 +73,10 @@ export function LiveProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const setRegion = useCallback((code: string) => {
+    if (role !== "commuter" && code !== "MH") return;
     localStorage.setItem("itms-region", code);
     setRegionState(code);
-  }, []);
+  }, [role]);
 
   const setTheme = useCallback((mode: ThemeMode) => {
     localStorage.setItem("itms-theme", mode);

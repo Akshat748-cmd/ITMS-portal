@@ -257,6 +257,8 @@ class Sim(RulesMixin, PhaseAMixin, PhaseBMixin, PhaseCMixin, PhaseDMixin):
             cur = now()
             now_m = cur.hour * 60 + cur.minute
             for b in self.buses.values():
+                if b.get("inspection_hold"):
+                    b["status"]="breakdown";b["speed"]=0;continue
                 if b.get("reserve") or b.get("festival_event"):continue
                 if b["status"] == "depot":
                     if self.r.random() < 0.002:
@@ -637,7 +639,7 @@ class Sim(RulesMixin, PhaseAMixin, PhaseBMixin, PhaseCMixin, PhaseDMixin):
                 c = self.bus_compact(b)
                 c.update({"reg": b["reg"], "driver": b["driver"]["name"], "depot": b["depot"],
                           "next_stop": self.stops[b["next_stop"]]["name"] if b["next_stop"] else None,
-                          "devices_ok": all(v == "ok" for v in b["devices"].values()), "today_km": round(b["today_km"]),
+                          "inspection_hold":bool(b.get("inspection_hold")), "devices_ok": all(v == "ok" for v in b["devices"].values()), "today_km": round(b["today_km"]),
                           "today_revenue": round(b["today_revenue"]), "route_name": self.routes[b["route"]]["name"]})
                 out.append(c)
             return out
@@ -822,7 +824,7 @@ class Sim(RulesMixin, PhaseAMixin, PhaseBMixin, PhaseCMixin, PhaseDMixin):
                 dispatch.append({"bus": b["id"], "reg": b["reg"], "route": b["route"], "driver": b["driver"]["name"],
                                  "conductor": b["conductor"]["name"], "gate_out": out if b["status"] != "depot" else None,
                                  "status": b["status"], "adh": self.adherence(b), "fuel": b["fuel"], "soc": b["soc"],
-                                 "devices_ok": all(v == "ok" for v in b["devices"].values())})
+                                 "inspection_hold":bool(b.get("inspection_hold")), "devices_ok": all(v == "ok" for v in b["devices"].values())})
             return {**d, "buses": len(buses), "in_service": sum(1 for b in buses if b["status"] in ("running", "layover")),
                     "in_depot": sum(1 for b in buses if b["status"] == "depot"),
                     "breakdown": sum(1 for b in buses if b["status"] == "breakdown"),

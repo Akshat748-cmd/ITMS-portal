@@ -102,7 +102,7 @@ export function Pill({ children, tone = "mute" }: {
     brand: "bg-blue-50 text-blue-700 border-blue-200/70",
   };
   return (
-    <span className={clsx("inline-flex items-center rounded-full border px-2.5 py-0.5 text-[11px] sm:text-[11.5px] font-medium whitespace-nowrap", map[tone])}>
+    <span className={clsx("inline-flex max-w-full items-center rounded-full border px-2.5 py-0.5 text-[11px] sm:text-[11.5px] font-medium whitespace-normal text-left sm:whitespace-nowrap", map[tone])}>
       {children}
     </span>
   );
@@ -125,7 +125,7 @@ export function Btn({ children, onClick, tone = "default", className, type = "bu
   };
   return (
     <button type={type} onClick={onClick} disabled={disabled} {...rest}
-      className={clsx("inline-flex min-h-11 cursor-pointer items-center justify-center gap-1.5 rounded-xl px-3.5 text-[13px] font-medium transition-all disabled:opacity-40 disabled:cursor-not-allowed", map[tone], className)}>
+      className={clsx("ui-btn inline-flex min-h-11 cursor-pointer items-center justify-center gap-2 rounded-xl px-3.5 py-2.5 text-[13px] font-medium transition-all disabled:opacity-40 disabled:cursor-not-allowed", map[tone], className)}>
       {children}
     </button>
   );

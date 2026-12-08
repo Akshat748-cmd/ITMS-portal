@@ -1,10 +1,11 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { usePathname } from "next/navigation";
+import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import clsx from "clsx";
 import { QRCodeSVG } from "qrcode.react";
-import { ArrowLeft, ChevronRight, CreditCard, MapPin, Megaphone, MessageSquareWarning, Search, Share2, ShieldAlert, ShieldCheck, Siren, Users, Volume2, Wallet } from "lucide-react";
+import { ArrowLeft, ChevronRight, CreditCard, MapPin, Megaphone, MessageSquareWarning, Search, Share2, ShieldAlert, ShieldCheck, Siren, Users, Volume2, Wallet, X } from "lucide-react";
 import { Btn, Card, Notice, Pill } from "@/components/ui";
 import { Stop, Ticket, estimateFare, get, inr, send } from "@/lib/api";
 import { useLive, usePoll } from "@/lib/live";
@@ -58,13 +59,17 @@ function crowd(occ: number, cap: number) {
 }
 
 export default function Passenger() {
-  const { region } = useLive();
+  const { region, setRegion, role } = useLive();
+  const pathname=usePathname();
   const [allStops, setAllStops] = useState<Stop[]>([]);
   const [q, setQ] = useState("");
   const [stop, setStop] = useState<Stop | null>(null);
   const [arr, setArr] = useState<Arrival[]>([]);
   const [pick, setPick] = useState<Arrival | null>(null);
   const [to, setTo] = useState("");
+  const [journeyTo,setJourneyTo]=useState("");
+  const [requestedBus, setRequestedBus] = useState("");
+  const appliedRegionRef = useRef<string>("");
   const [pax, setPax] = useState(1);
   const [ticket, setTicket] = useState<Ticket | null>(null);
   const [concessionId, setConcessionId] = useState("GEN");
@@ -91,13 +96,24 @@ export default function Passenger() {
   const [broadcasts] = usePoll<BroadcastRes>(`/api/broadcasts?state=${region}&channel=App${stop ? `&stop=${encodeURIComponent(stop.id)}` : ""}`, 10000);
 
   useEffect(() => {
-    const panel = new URLSearchParams(window.location.search).get("panel");
+    const params = new URLSearchParams(window.location.search);
+    const panel = pathname==="/wallet" ? "wallet" : pathname==="/travel-help" ? "help" : params.get("panel");
+    const reqRegion = params.get("region") ?? "";
     const frame = requestAnimationFrame(() => {
+      if (reqRegion && role === "commuter" && appliedRegionRef.current !== reqRegion) {
+        appliedRegionRef.current = reqRegion;
+        if (reqRegion !== region) setRegion(reqRegion);
+      }
+      const destination = params.get("to") ?? "";
+      const busParam = params.get("bus") ?? "";
+      setJourneyTo(destination);
+      setTo(destination);
+      if (busParam) setRequestedBus(busParam);
       if (panel === "wallet") setPanelTab("wallet");
       if (panel === "help") setShowComplaint(true);
     });
     return () => cancelAnimationFrame(frame);
-  }, []);
+  }, [pathname, role, region, setRegion]);
 
   useEffect(() => {
     const saved = typeof window !== "undefined" ? localStorage.getItem("itms-lang") : null;
@@ -148,7 +164,21 @@ export default function Passenger() {
       ctrl = new AbortController();
       get<{ arrivals: Arrival[] }>(`/api/eta/${stop.id}${accessibleOnly ? "?accessible_only=true" : ""}`, ctrl.signal)
         .then((r) => {
-          if (active) setArr(r.arrivals);
+          if (!active) return;
+          const next = journeyTo
+            ? r.arrivals.filter(
+                (a) =>
+                  a.stops.includes(stop.id) &&
+                  a.stops.includes(journeyTo) &&
+                  (a.stops.indexOf(journeyTo) - a.stops.indexOf(stop.id)) * a.dir > 0,
+              )
+            : r.arrivals;
+          setArr(next);
+          if (requestedBus) {
+            const match = next.find((a) => a.bus_id === requestedBus);
+            if (match) setPick(match);
+            setRequestedBus("");
+          }
         })
         .catch(() => {});
     };
@@ -159,7 +189,7 @@ export default function Passenger() {
       ctrl?.abort();
       clearInterval(id);
     };
-  }, [stop, accessibleOnly]);
+  }, [stop, accessibleOnly, journeyTo, requestedBus]);
 
   const stopLookup = useMemo(() => new Map(allStops.map((s) => [s.id, s])), [allStops]);
   const stopLabel = (s?: Stop | null, forceLang?: Lang) => {
@@ -309,7 +339,7 @@ export default function Passenger() {
             setLostDesc("");
             setCompNote(`Lost report logged against ${bid} (${r.status}).`);
             reloadLf();
-          }} className="mb-3 flex gap-2">
+          }} className="mb-3 flex flex-col gap-2.5 sm:flex-row">
             <input required value={lostDesc} onChange={(e) => setLostDesc(e.target.value)} placeholder="Describe lost item (e.g. black backpack, specs)…"
               className="min-h-10 flex-1 rounded-xl border border-slate-200 bg-white px-3 text-[13px] text-slate-900" />
             <Btn type="submit" tone="primary">Report lost item</Btn>
@@ -385,8 +415,20 @@ export default function Passenger() {
           )}
         </div>
         {stop && (
-          <div className="mt-3 flex items-center justify-center gap-1.5 text-[12px] text-slate-400">
-            <MapPin size={12} /> {ui.arrAt} <span className="font-semibold text-slate-600">{stopLabel(stop)}</span>
+          <div className="mt-3 flex flex-wrap items-center justify-center gap-2 text-[12px] text-slate-400">
+            <span className="inline-flex items-center gap-1.5">
+              <MapPin size={12} /> {ui.arrAt} <span className="font-semibold text-slate-600">{stopLabel(stop)}</span>
+            </span>
+            {journeyTo && (
+              <button
+                type="button"
+                aria-label="Clear destination filter"
+                onClick={() => { setJourneyTo(""); setTo(""); }}
+                className="inline-flex cursor-pointer items-center gap-1.5 rounded-full border border-blue-200 bg-blue-50 px-3 py-1 text-[11.5px] font-medium text-blue-700 transition-colors hover:bg-blue-100"
+              >
+                Toward {name(journeyTo)} <X size={12} />
+              </button>
+            )}
           </div>
         )}
       </div>
@@ -395,8 +437,17 @@ export default function Passenger() {
       {!pick && !ticket && (
         <div className="grid gap-3.5 sm:grid-cols-2">
           {arr.length === 0 && (
-            <div className="glass col-span-full rounded-2xl p-8 text-center text-[13.5px] text-slate-500">
-              No buses heading to {stop?.name ?? "this stop"} right now. Pick another stop below to preview live arrivals.
+            <div className="glass col-span-full space-y-3 rounded-2xl p-6 sm:p-8 text-center text-[13.5px] text-slate-500">
+              <p>
+                {journeyTo
+                  ? `No buses from ${stop?.name ?? "this stop"} heading toward ${name(journeyTo)} right now.`
+                  : `No buses heading to ${stop?.name ?? "this stop"} right now. Pick another stop below to preview live arrivals.`}
+              </p>
+              {journeyTo && (
+                <Btn onClick={() => { setJourneyTo(""); setTo(""); }}>
+                  Show all buses at {stop?.name ?? "this stop"}
+                </Btn>
+              )}
             </div>
           )}
           {arr.map((a) => {
@@ -450,7 +501,25 @@ export default function Passenger() {
           <h2 className="mt-0.5 text-[20px] font-bold text-slate-900">Arriving in {pick.eta_min} min at {stop.name}</h2>
 
           <div className="mt-4 space-y-3">
-            {concessionId !== "GEN" && <div className="space-y-2"><label className="block text-sm">Passenger age<input type="number" min="0" max="120" value={age} onChange={(e) => setAge(e.target.value)} className="block min-h-11 w-full rounded-xl border p-2" /></label><label className="flex min-h-11 items-center gap-2 text-sm"><input type="checkbox" checked={eligible} onChange={(e) => setEligible(e.target.checked)} />I confirm eligibility for this concession (demo ID check)</label></div>}
+            {concessionId !== "GEN" && (
+              <div className="space-y-2.5">
+                <label className="block text-[12px] font-medium text-slate-500">
+                  Passenger age
+                  <input
+                    type="number"
+                    min="0"
+                    max="120"
+                    value={age}
+                    onChange={(e) => setAge(e.target.value)}
+                    className="mt-1 block min-h-11 w-full rounded-xl border border-slate-200 bg-white px-3 text-[14px] text-slate-900 outline-none focus:border-blue-500"
+                  />
+                </label>
+                <label className="flex min-h-11 items-center gap-2.5 text-[13px] text-slate-700">
+                  <input type="checkbox" checked={eligible} onChange={(e) => setEligible(e.target.checked)} className="h-4 w-4 shrink-0 accent-blue-600" />
+                  <span>I confirm eligibility for this concession (demo ID check)</span>
+                </label>
+              </div>
+            )}
             <label className="block text-[12px] font-medium text-slate-500">Destination stop
               <select value={activeTo} onChange={(e) => setTo(e.target.value)}
                 className="mt-1 block min-h-11 w-full rounded-xl border border-slate-200 bg-white px-3 text-[14px] text-slate-900 outline-none focus:border-blue-500">
@@ -558,7 +627,7 @@ export default function Passenger() {
           action={<Btn onClick={speakEta}><Volume2 size={13} /> Speak ETA</Btn>}
         >
           <div className="rounded-xl bg-slate-900 p-4 font-mono shadow-inner">
-            <div className="mb-2 flex justify-between text-[12.5px] text-amber-400">
+            <div className="mb-2 flex flex-wrap items-center justify-between gap-2 text-[12.5px] text-amber-400">
               <span>{stopLabel(stop, ledLang).toUpperCase()} ({ledLang.toUpperCase()})</span>
               <span>{clockText}</span>
             </div>

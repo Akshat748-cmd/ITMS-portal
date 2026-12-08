@@ -1,5 +1,6 @@
 "use client";
 
+import { AttachmentView, type Attachment } from "@/components/AttachmentUpload";
 import { useState } from "react";
 import clsx from "clsx";
 import { CheckCircle2, MessageSquareWarning, Video } from "lucide-react";
@@ -11,7 +12,7 @@ type Grievance = {
   id: string; ts: string; sla_due: string; state: string; depot: string; bus_id: string;
   route: string; trip_id: string; driver: string; clip_ref: string; category: string;
   description: string; reporter: string; status: "Open" | "Assigned" | "Resolved";
-  assignee: string | null; reply: string;
+  assignee: string | null; reply: string; attachments?: Attachment[];
 };
 
 type GrievancesRes = {
@@ -92,6 +93,7 @@ export default function GrievancesPage() {
               <div className="flex flex-wrap items-center gap-3"><span className="font-mono text-xs font-semibold text-slate-600"><MessageSquareWarning size={13} className="mr-1 inline"/>{g.id}</span><Pill tone={g.status === "Resolved" ? "ok" : g.status === "Assigned" ? "warn" : "bad"}>{g.status}</Pill></div>
               <h3 className="mt-3 text-base font-semibold text-slate-900">{g.category}</h3>
               <p className="mt-2 text-sm leading-relaxed text-slate-600">{g.description}</p>
+              {g.attachments?.map(a=><AttachmentView key={a.id} attachment={a}/>)}
               <dl className="grievance-metadata"><div><dt>Filed by</dt><dd>{g.reporter}<span>{istDateTime(g.ts)}</span></dd></div><div><dt>Vehicle / crew</dt><dd>{g.bus_id} · {g.route}<span>{g.driver}</span></dd></div><div><dt>Resolution due</dt><dd>{istDateTime(g.sla_due)}<span>{g.assignee || "Awaiting assignment"}</span></dd></div></dl>
               <div className="mt-3 flex items-start gap-2 text-xs text-blue-600"><Video size={14} className="shrink-0"/><span className="break-words">{g.trip_id} · Clip {g.clip_ref}</span></div>
             </div>

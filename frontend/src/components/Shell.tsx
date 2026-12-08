@@ -6,7 +6,7 @@ import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 import clsx from "clsx";
 import {
-  BarChart3, Bell, Bus, CalendarClock, FileCheck2, FileSpreadsheet, Globe2, LayoutGrid, LogOut, Settings2, UserRound, Menu, MessageSquareWarning, Moon, ShieldCheck, Siren, Smartphone, Sparkles, Sun, Ticket, Users, Warehouse, X,
+  Radio, Wrench, Package, BatteryCharging, SlidersHorizontal, CreditCard, Heart, BarChart3, Bell, Bus, CalendarClock, FileCheck2, FileSpreadsheet, Globe2, LayoutGrid, LogOut, Settings2, UserRound, Menu, MessageSquareWarning, Moon, ShieldCheck, Siren, Smartphone, Sparkles, Sun, Ticket, Users, X,
 } from "lucide-react";
 import { Alert, RoleId } from "@/lib/api";
 import { useLive, usePoll } from "@/lib/live";
@@ -16,39 +16,14 @@ type NavItem = { href: string; label: string; icon: typeof LayoutGrid; badge?: b
 type NavGroup = { title: string; roles: RoleId[]; items: NavItem[] };
 
 const NAV_GROUPS: NavGroup[] = [
-  {title:"Workspace",roles:["operator","depot","planner","commuter"],items:[{href:"/workspace",label:"Dashboard",icon:LayoutGrid}]},
-  {
-    title: "Control Room",
-    roles: ["operator", "depot", "planner"],
-    items: [
-      { href: "/operations", label: "Network overview", icon: LayoutGrid },
-      { href: "/fleet", label: "Live fleet", icon: Bus },
-      { href: "/safety", label: "Safety centre", icon: ShieldCheck, badge: true },
-      { href: "/compliance", label: "AIS-140", icon: FileCheck2 },
-      { href: "/india", label: "All-India", icon: Globe2 },
-    ],
-  },
-  {
-    title: "Operations & Revenue",
-    roles: ["operator", "depot", "planner"],
-    items: [
-      { href: "/planning", label: "Scheduling", icon: CalendarClock },
-      { href: "/ticketing", label: "Revenue", icon: Ticket },
-      { href: "/contracts", label: "Contracts", icon: FileSpreadsheet },
-      { href: "/reports", label: "Reports & ESG", icon: BarChart3 },
-      { href: "/events", label: "Festivals", icon: Sparkles },
-      { href: "/depot", label: "Depot", icon: Warehouse },
-      { href: "/crew", label: "Crew App", icon: Smartphone },
-      { href: "/grievances", label: "Grievances", icon: MessageSquareWarning },
-    ],
-  },
-  {
-    title: "Commuter Portal",
-    roles: ["operator", "depot", "planner", "commuter"],
-    items: [
-      { href: "/passenger", label: "Passenger", icon: Users },
-    ],
-  },
+ {title:"Control room",roles:["operator"],items:[
+  {href:"/workspace",label:"Dashboard",icon:LayoutGrid},{href:"/fleet",label:"Live Fleet & Dispatch",icon:Bus},{href:"/safety",label:"Safety & Incidents",icon:ShieldCheck,badge:true},{href:"/compliance",label:"Device Compliance",icon:FileCheck2},{href:"/ticketing",label:"Revenue Monitor",icon:Ticket},{href:"/grievances",label:"Passenger Complaints",icon:MessageSquareWarning},{href:"/broadcasts",label:"Broadcasts",icon:Radio},{href:"/reports",label:"Reports",icon:BarChart3}]},
+ {title:"Depot operations",roles:["depot"],items:[
+  {href:"/workspace",label:"Dashboard",icon:LayoutGrid},{href:"/depot/vehicles",label:"Vehicles & Readiness",icon:Bus},{href:"/depot/inspections",label:"Pre-dispatch Inspection",icon:FileCheck2},{href:"/depot/dispatch",label:"Dispatch Board",icon:Radio},{href:"/depot/maintenance",label:"Maintenance",icon:Wrench},{href:"/depot/stores",label:"Stores & Inventory",icon:Package},{href:"/depot/crew",label:"Crew & Roster",icon:Users},{href:"/depot/leave",label:"Leave Approvals",icon:CalendarClock},{href:"/depot/energy",label:"Fuel & Charging",icon:BatteryCharging},{href:"/grievances",label:"Depot Complaints",icon:MessageSquareWarning},{href:"/depot/reports",label:"Depot Reports",icon:FileSpreadsheet},{href:"/crew",label:"Crew Reports & Uploads",icon:Smartphone}]},
+ {title:"Network planning",roles:["planner"],items:[
+  {href:"/workspace",label:"Dashboard",icon:LayoutGrid},{href:"/network",label:"Route Network",icon:Globe2},{href:"/planning/timetables",label:"Timetables",icon:CalendarClock},{href:"/planning/comparison",label:"Plan Comparison",icon:FileCheck2},{href:"/planning/duties",label:"Duty Blocks",icon:Bus},{href:"/planning/demand",label:"Demand & Forecast",icon:BarChart3},{href:"/planning/scenarios",label:"What-if Scenarios",icon:SlidersHorizontal},{href:"/events",label:"Festival Planning",icon:Sparkles},{href:"/reports",label:"Planning Reports",icon:FileSpreadsheet}]},
+ {title:"My travel",roles:["commuter"],items:[
+  {href:"/workspace",label:"Home",icon:LayoutGrid},{href:"/passenger",label:"Find a Bus",icon:Bus},{href:"/my-tickets",label:"My Tickets",icon:Ticket},{href:"/wallet",label:"Travel Card & Passes",icon:CreditCard},{href:"/favourite-journeys",label:"Favourite Journeys",icon:Heart},{href:"/saved-stops",label:"Saved Stops",icon:Heart},{href:"/my-complaints",label:"My Complaints",icon:MessageSquareWarning},{href:"/lost-found",label:"Lost & Found",icon:Package},{href:"/travel-help",label:"Help & Safety",icon:ShieldCheck}]},
 ];
 
 const ALL_NAV: NavItem[] = [...NAV_GROUPS.flatMap(g => g.items), {href:"/account",label:"Account",icon:UserRound}, {href:"/settings",label:"Settings",icon:Settings2}];
@@ -105,8 +80,8 @@ export default function Shell({ children }: { children: React.ReactNode }) {
     return () => { document.body.style.overflow = oldOverflow; document.removeEventListener("keydown", onKey); previous?.focus(); };
   }, [menuOpen]);
 
-  const currentNav = ALL_NAV.find((n) => (n.href === "/" ? path === "/" : path.startsWith(n.href))) ?? ALL_NAV[0];
-  const visibleGroups = NAV_GROUPS.map((group) => ({ ...group, items: group.items.filter((item) => canAccessPage(role, item.href)) })).filter((group) => group.items.length > 0);
+  const currentNav = [...NAV_GROUPS.filter(g => g.roles.includes(role)).flatMap(g => g.items), ...ALL_NAV.filter(n => ["/account", "/settings"].includes(n.href))].sort((a,b) => b.href.length-a.href.length).find(n => path === n.href || path.startsWith(n.href+"/")) ?? ALL_NAV[0];
+  const visibleGroups = NAV_GROUPS.filter(g=>g.roles.includes(role)).map((group) => ({ ...group, items: group.items.filter((item) => canAccessPage(role, item.href)) })).filter((group) => group.items.length > 0);
   const roleInfo = ROLE_META[role];
 
   const openAlertMap = new Map((openAlerts ?? []).map((a) => [a.id, a]));
@@ -126,49 +101,14 @@ export default function Shell({ children }: { children: React.ReactNode }) {
     window.location.assign(ROLE_HOME[next]);
   }
 
-  const navLinks = (
-    <nav className="flex flex-1 flex-col gap-3 px-3 pb-3" aria-label="Main">
-      {visibleGroups.map((group) => (
-        <div key={group.title}>
-          <div className="px-3 pb-1 pt-1 text-[10px] font-semibold uppercase tracking-[0.1em] text-slate-400">
-            {group.title}
-          </div>
-          <div className="flex flex-col gap-0.5">
-            {group.items.map(({ href, label, icon: Icon, badge }) => {
-              const active = href === "/" ? path === "/" : path.startsWith(href);
-              return (
-                <a
-                  key={href}
-                  href={href}
-                  aria-current={active ? "page" : undefined}
-                  onClick={() => setOpenPath(null)}
-                  className={clsx(
-                    "flex min-h-10 items-center justify-between gap-2.5 rounded-xl px-3 text-[13.5px] font-medium whitespace-nowrap transition-all",
-                    active
-                      ? "bg-blue-600/12 text-blue-600 shadow-[inset_0_0_0_1px_rgba(37,99,235,0.18)]"
-                      : "text-slate-600 hover:bg-slate-900/[0.04] hover:text-slate-900",
-                  )}
-                >
-                  <span className="flex items-center gap-3">
-                    <Icon size={17} className={active ? "text-blue-500" : "text-slate-400"} />
-                    {label}
-                  </span>
-                  {badge && isOperatorSurface && !!kpis?.open_alerts && (
-                    <span className={clsx(
-                      "rounded-full px-1.5 py-0.5 text-[10px] font-semibold tabular",
-                      kpis.critical_open > 0 ? "bg-rose-100 text-rose-700" : "bg-amber-100 text-amber-700",
-                    )}>
-                      {kpis.open_alerts}
-                    </span>
-                  )}
-                </a>
-              );
-            })}
-          </div>
-        </div>
-      ))}
-    </nav>
-  );
+  function renderNavItem({href,label,icon:Icon,badge}:NavItem):React.ReactNode {
+    const active=path===href || path.startsWith(href+'/');
+    return <a key={href} href={href} aria-current={active?'page':undefined} onClick={()=>setOpenPath(null)} className={clsx('sidebar-nav-link',active&&'is-active')}>
+      <Icon size={17}/><span>{label}</span>
+      {badge&&isOperatorSurface&&!!kpis?.open_alerts&&<span className="sidebar-count">{kpis.open_alerts}</span>}
+    </a>;
+  }
+  const navLinks = <nav className="flex flex-1 flex-col gap-3 px-3 pb-3" aria-label="Main">{visibleGroups.map(group=><div key={group.title}><div className="px-3 pb-2 pt-1 text-[10px] font-semibold uppercase tracking-[0.1em] text-slate-400">{group.title}</div><div className="flex flex-col gap-1">{group.items.map(item=>renderNavItem(item))}</div></div>)}</nav>;
 
   const sidebarFooter = (
     <div className="sidebar-account-footer border-t border-slate-200/60 p-4 space-y-3">
@@ -206,7 +146,16 @@ export default function Shell({ children }: { children: React.ReactNode }) {
     </div>
   );
 
-  if (roleReady && (path === "/login" || (signedOut && !path.startsWith("/track/")))) return <LoginScreen/>;
+  if (roleReady && (path === "/login" || (signedOut && !path.startsWith("/track/")))) {
+    return path === "/login" ? (
+      <>{children}</>
+    ) : (
+      <>
+        <LoginScreen />
+        <div hidden aria-hidden="true">{children}</div>
+      </>
+    );
+  }
 
   return (
     <div className="flex min-h-screen w-full overflow-x-clip flex-col md:flex-row">
@@ -280,8 +229,8 @@ export default function Shell({ children }: { children: React.ReactNode }) {
                 onChange={(e) => setRegion(e.target.value)}
                 className="max-w-[125px] cursor-pointer truncate bg-transparent text-[12px] font-medium text-slate-700 outline-none sm:max-w-none sm:text-[12.5px]"
               >
-                <option value="ALL">All India</option>
-                {regions.map((r) => (
+                {role === "commuter" && <option value="ALL">All India</option>}
+                {regions.filter(r=>role==="commuter" || r.code==="MH").map((r) => (
                   <option key={r.code} value={r.code}>
                     {r.name} · {r.status === "live" ? "Live" : r.status === "pilot" ? "Pilot" : "Onboarding"}
                   </option>
@@ -383,14 +332,18 @@ export default function Shell({ children }: { children: React.ReactNode }) {
             </div>
           )}
 
-          {!roleReady ? <div className="glass rounded-2xl p-6 text-sm" role="status">Loading your workspace…</div>
-            : canAccessPage(role, path) ? <div key={role}>{children}</div>
-            : <section className="glass rounded-2xl p-6 sm:p-10" role="alert">
-                <p className="text-xs font-semibold uppercase tracking-wider text-amber-700">Access restricted</p>
-                <h1 className="mt-3 text-2xl font-semibold text-slate-900">This screen is outside your role.</h1>
-                <p className="mt-3 text-sm text-slate-600">{roleInfo.label} has access to its assigned workspace. Use the persona selector to try another demo role.</p>
-                <a href={ROLE_HOME[role]} className="mt-5 inline-flex min-h-11 items-center rounded-xl bg-blue-600 px-4 text-sm font-semibold text-white">Open {roleInfo.label} workspace</a>
-              </section>}
+          {!roleReady && <div className="glass rounded-2xl p-6 text-sm" role="status">Loading your workspace…</div>}
+          {roleReady && !canAccessPage(role, path) && (
+            <section className="glass rounded-2xl p-6 sm:p-10" role="alert">
+              <p className="text-xs font-semibold uppercase tracking-wider text-amber-700">Access restricted</p>
+              <h1 className="mt-3 text-2xl font-semibold text-slate-900">This screen is outside your role.</h1>
+              <p className="mt-3 text-sm text-slate-600">{roleInfo.label} has access to its assigned workspace. Use the persona selector to try another demo role.</p>
+              <a href={ROLE_HOME[role]} className="mt-5 inline-flex min-h-11 items-center rounded-xl bg-blue-600 px-4 text-sm font-semibold text-white">Open {roleInfo.label} workspace</a>
+            </section>
+          )}
+          <div key={role} hidden={!roleReady || !canAccessPage(role, path)} aria-hidden={!roleReady || !canAccessPage(role, path) || undefined}>
+            {children}
+          </div>
 
         </main>
 

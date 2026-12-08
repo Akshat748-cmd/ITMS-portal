@@ -62,6 +62,7 @@ export type Alert = {
   id: string; type: string; severity: "critical" | "high" | "medium" | "low"; title: string; detail: string;
   bus_id: string; reg: string; route: string; state: string; depot: string; driver: string; lat: number; lng: number;
   ts: string; status: "new" | "acknowledged" | "assigned" | "closed"; assignee: string | null; has_clip: boolean;
+  attachments?: {id:string;name:string;mime:string;size:number}[];
   erss: boolean; sla_due: string; timeline: { ts: string; action: string; by: string; note: string }[];
 };
 

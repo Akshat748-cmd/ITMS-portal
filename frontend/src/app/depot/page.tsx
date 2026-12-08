@@ -1,6 +1,8 @@
 "use client";
+import { AttachmentView, type Attachment } from "@/components/AttachmentUpload";
 import ResponsiveTable from "@/components/ResponsiveTable";
 
+import { usePathname } from "next/navigation";
 import { useEffect, useState } from "react";
 import clsx from "clsx";
 import { Bar, BarChart, CartesianGrid, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
@@ -57,7 +59,7 @@ type Detail = Depot & {
   in_depot: number; breakdown: number; availability: number; km_operated: number; km_scheduled: number; revenue: number;
   epkm: number; cost_per_km: number; mdbf: number;
   crew: CrewDetail[];
-  jobcards: { id: string; bus_id: string; reg: string; issue: string; priority: string; status: string; opened: string; source: string; mechanic: string | null; parts_cost?: number }[];
+  jobcards: { id: string; bus_id: string; reg: string; issue: string; priority: string; status: string; opened: string; source: string; mechanic: string | null; parts_cost?: number; attachments?: Attachment[] }[];
   fuel: { bus: string; type: string; qty: number; efficiency: number; unit: string; anomaly: boolean }[];
   dispatch: { bus: string; reg: string; route: string; driver: string; conductor: string; gate_out: string | null; status: string; adh: string; fuel: string; soc: number | null; devices_ok: boolean }[];
 };
@@ -67,9 +69,12 @@ const field = "min-h-10 rounded-xl border border-slate-200/90 bg-white px-3 text
 
 export default function DepotPage() {
   const { region } = useLive();
+  const pathname=usePathname();
+  const sections:Record<string,{tab:(typeof TABS)[number];title:string}>={"/depot/vehicles": {"tab": "Dispatch", "title": "Vehicles & readiness"}, "/depot/dispatch": {"tab": "Dispatch", "title": "Depot dispatch board"}, "/depot/maintenance": {"tab": "Maintenance", "title": "Maintenance workshop"}, "/depot/stores": {"tab": "Stores", "title": "Stores & inventory"}, "/depot/crew": {"tab": "Crew Planner", "title": "Crew & duty roster"}, "/depot/leave": {"tab": "Crew Planner", "title": "Leave approval desk"}, "/depot/energy": {"tab": "Fuel & energy", "title": "Fuel & charging"}};
+  const activeSection=sections[pathname];
   const [depots, reloadDepots] = usePoll<Depot[]>(`/api/depots?state=${region}`, 0);
   const [code, setCode] = useState("");
-  const [tab, setTab] = useState<(typeof TABS)[number]>("Maintenance");
+  const [tab, setTab] = useState<(typeof TABS)[number]>(activeSection?.tab ?? "Maintenance");
   const activeCode = depots?.some((x) => x.code === code) ? code : (depots?.[0]?.code ?? "");
   const [d, reload] = usePoll<Detail>(activeCode ? `/api/depots/${activeCode}` : null, 5000);
   const [planner, reloadPlanner] = usePoll<CrewPlannerRes>(activeCode && tab === "Crew Planner" ? `/api/crew/${activeCode}` : null, 8000);
@@ -92,11 +97,11 @@ export default function DepotPage() {
     const q = new URLSearchParams(window.location.search);
     const frame = requestAnimationFrame(() => {
       if (q.get("depot")) setCode(q.get("depot")!);
-      const tab = q.get("tab");
+      const tab = activeSection?.tab ?? q.get("tab");
       if (TABS.some(t => t === tab)) setTab(tab as (typeof TABS)[number]);
     });
     return () => cancelAnimationFrame(frame);
-  }, []);
+  }, [activeSection?.tab]);
 
   async function autoAllot() {
     if (!activeCode) return;
@@ -188,17 +193,17 @@ export default function DepotPage() {
     <div className="space-y-6">
       <PageHead
         eyebrow="Depot operations"
-        title="Ready for the road."
+        title={activeSection?.title ?? "Ready for the road."}
         sub="Keep buses fit, crew organised and resources accounted for—fed live by tracking, ticketing and camera data."
         right={
           <div className="flex w-full flex-col items-stretch gap-2.5 sm:w-auto sm:flex-row sm:items-center">
             <select aria-label="Depot" value={activeCode} onChange={(e) => { setCode(e.target.value); setJc((cur) => ({ ...cur, bus_id: "" })); setErr(""); }} className={clsx(field, "w-full min-w-0 sm:w-auto")}>
               {depots?.map((x) => <option key={x.code} value={x.code}>{x.name} ({x.buses} buses)</option>)}
             </select>
-            <Btn tone="primary" onClick={() => { setShowNew((v) => !v); setTab("Maintenance"); }} className="w-full sm:w-auto">
+            {(!activeSection || tab === "Maintenance") && <Btn tone="primary" onClick={() => { setShowNew((v) => !v); setTab("Maintenance"); }} className="w-full sm:w-auto">
               {showNew ? <X size={15} /> : <Plus size={15} />}
               {showNew ? "Close form" : "New job card"}
-            </Btn>
+            </Btn>}
           </div>
         }
       />
@@ -245,11 +250,11 @@ export default function DepotPage() {
       )}
 
       <Card
-        title="Depot workspace"
+        title={activeSection?.title ?? "Depot workspace"}
         subtitle={d ? `${d.name} · ${num(d.km_operated)} / ${num(d.km_scheduled)} km · MDBF ${num(d.mdbf)} km` : "Loading depot…"}
         pad={false}
       >
-        <div className="flex gap-1 overflow-x-auto whitespace-nowrap border-b border-slate-900/[0.06] px-4 sm:px-5" role="tablist">
+        {!activeSection && <div className="flex gap-1 overflow-x-auto whitespace-nowrap border-b border-slate-900/[0.06] px-4 sm:px-5" role="tablist">
           {TABS.map((t) => (
             <button key={t} role="tab" aria-selected={tab === t} onClick={() => setTab(t)}
               className={clsx("min-h-11 cursor-pointer border-b-2 px-3 text-[13px] font-medium transition-colors",
@@ -257,7 +262,7 @@ export default function DepotPage() {
               {t}
             </button>
           ))}
-        </div>
+        </div>}
 
         {tab === "Maintenance" && (
           <div className="space-y-5">
@@ -315,7 +320,7 @@ export default function DepotPage() {
                     <tr key={j.id} className="hover:bg-slate-900/[0.02]">
                       <td className={td}>
                         <div className="font-semibold text-slate-900">{j.id} <span className="text-[11px] font-normal text-slate-400">({j.source})</span></div>
-                        <div className="text-[12px] text-slate-500">{j.issue}</div>
+                        <div className="text-[12px] text-slate-500">{j.issue}</div>{j.attachments?.map(a=><AttachmentView key={a.id} attachment={a}/>)}
                       </td>
                       <td className={td}>{j.bus_id}</td>
                       <td className={td}><Pill tone={j.priority === "High" ? "bad" : j.priority === "Medium" ? "warn" : "mute"}>{j.priority}</Pill></td>
@@ -517,14 +522,6 @@ export default function DepotPage() {
                 </div>
               </div>
 
-              <div className="rounded-xl border border-slate-200 p-4 space-y-3">
-                <h3 className="text-sm font-semibold">Leave approvals</h3>
-                {!planner?.leave_requests?.length && <p className="text-sm text-slate-500">No leave requests.</p>}
-                {planner?.leave_requests?.map((lv) => <div key={lv.id} className="flex flex-wrap items-center justify-between gap-3 border-t pt-3 text-sm">
-                  <div><strong>{lv.name}</strong><p>{lv.from_date} – {lv.to_date} · {lv.reason}</p><span>{lv.status}</span></div>
-                  {lv.status === "Pending" && <div className="flex gap-2">{(["Approved", "Rejected"] as const).map((status) => <Btn key={status} onClick={async () => { try { await send(`/api/crew/leave/${lv.id}`, { status }, "PATCH"); reloadPlanner(); reload(); setNote(`Leave ${status.toLowerCase()}.`); } catch (e) { setErr(e instanceof Error ? e.message : "Decision failed"); } }}>{status === "Approved" ? "Approve" : "Reject"}</Btn>)}</div>}
-                </div>)}
-              </div>
               <div className="rounded-xl border border-slate-900/[0.06] overflow-hidden">
                 <div className="border-b border-slate-900/[0.06] bg-slate-50/80 px-3.5 py-2 text-[12px] font-semibold text-slate-700">
                   Rule eligibility &amp; quick overrides

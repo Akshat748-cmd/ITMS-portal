@@ -1,11 +1,13 @@
 "use client";
 import ResponsiveTable from "@/components/ResponsiveTable";
 
+import { usePathname } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
 import clsx from "clsx";
 import { CalendarClock, CheckCircle2, Flame, Play, Plus, Radio, RefreshCw, Repeat, SkipForward, Sliders, TimerReset, TrendingUp, XCircle } from "lucide-react";
 import { Area, AreaChart, CartesianGrid, ResponsiveContainer, Scatter, ScatterChart, Tooltip, XAxis, YAxis, ZAxis } from "recharts";
 import FleetMap from "@/components/FleetMap";
+import PlanComparison from "@/components/PlanComparison";
 import { Btn, Card, PageHead, Pill, Stat, td, th } from "@/components/ui";
 import { CHART_TIP, inr, istDateTime, num, send } from "@/lib/api";
 import { useLive, usePoll } from "@/lib/live";
@@ -80,6 +82,9 @@ const STATUS_TONE: Record<string, "ok" | "warn" | "bad" | "info" | "mute"> = {
 
 export default function PlanningPage() {
   const { region, buses } = useLive();
+  const pathname=usePathname();
+  const sections:Record<string,{view:typeof tab;title:string}>={"/planning/timetables": {"view": "trips", "title": "Timetable builder"}, "/planning/duties": {"view": "trips", "title": "Vehicle duty blocks"}, "/planning/demand": {"view": "forecast", "title": "Demand & capacity forecast"}, "/planning/scenarios": {"view": "whatif", "title": "What-if scenario studio"}};
+  const activeSection=sections[pathname];
   const { routes, view } = useRegionGeo();
   const [routePick, setRoutePick] = useState<string>("");
   const [tab, setTab] = useState<"trips" | "stringline" | "bunching" | "profitability" | "heatmap" | "forecast" | "whatif">("trips");
@@ -87,11 +92,11 @@ export default function PlanningPage() {
     const q = new URLSearchParams(window.location.search);
     const frame = requestAnimationFrame(() => {
       if (q.get("route")) setRoutePick(q.get("route")!);
-      const view = q.get("view");
+      const view = activeSection?.view ?? q.get("view");
       if (view && ["trips","stringline","bunching","profitability","heatmap","forecast","whatif"].includes(view)) setTab(view as typeof tab);
     });
     return () => cancelAnimationFrame(frame);
-  }, []);
+  }, [activeSection?.view]);
 
   const path = `/api/planning?state=${region}${routePick ? `&route=${encodeURIComponent(routePick)}` : ""}`;
   const [data, reload] = usePoll<PlanningRes>(path, 5000);
@@ -197,7 +202,7 @@ export default function PlanningPage() {
     <div className="space-y-6">
       <PageHead
         eyebrow="Vehicle planning, scheduling & dispatch"
-        title="Schedule once. Run everywhere."
+        title={activeSection?.title ?? "Schedule once. Run everywhere."}
         sub="Build time-band timetables, inspect duty blocks & stringlines, and publish directly to AVLS adherence, ETIMs and live passenger ETAs."
         right={
           <div className="flex w-full flex-col gap-2 sm:w-auto sm:flex-row">
@@ -231,6 +236,7 @@ export default function PlanningPage() {
       )}
 
       {/* Timetable Generator */}
+      {activeRoute && <PlanComparison key={activeRoute} route={activeRoute}/>}
       <Card
         title={`Timetable rules · ${activeRoute || "—"}`}
         subtitle={tt ? `Trip run ~${tt.trip_duration_min} min · Last published ${istDateTime(tt.published_at)}` : "Select corridor"}

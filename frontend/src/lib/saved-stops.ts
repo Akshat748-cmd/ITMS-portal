@@ -1,0 +1,3 @@
+"use client";
+import {useCallback,useEffect,useState} from 'react';
+export function useSavedStops():[string[],(value:string[]|((old:string[])=>string[]))=>void]{const [ids,setIds]=useState<string[]>([]);useEffect(()=>{const frame=requestAnimationFrame(()=>{try{const data=JSON.parse(localStorage.getItem('itms-saved-stops')??'[]');if(Array.isArray(data))setIds(data.filter(x=>typeof x==='string'));}catch{setIds([]);}});return()=>cancelAnimationFrame(frame);},[]);const save=useCallback((value:string[]|((old:string[])=>string[]))=>{setIds(old=>{const next=typeof value==='function'?value(old):value;localStorage.setItem('itms-saved-stops',JSON.stringify(next));return next;});},[]);return [ids,save];}

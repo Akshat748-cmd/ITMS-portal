@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import AttachmentUpload, { type Attachment } from "@/components/AttachmentUpload";
 import clsx from "clsx";
 import { Bus, Calendar, CheckCircle2, Megaphone, ShieldCheck, Smartphone, Wrench } from "lucide-react";
 import { Btn, Card, PageHead, Pill } from "@/components/ui";
@@ -31,7 +32,8 @@ export default function CrewAppPage() {
   const [ws, reload] = usePoll<CrewWorkspace>(activeDepot ? path : null, 5000);
 
   const [bdIssue, setBdIssue] = useState("");
-  const [bdPhoto, setBdPhoto] = useState("engine_check.jpg");
+  const [bdPhoto, setBdPhoto] = useState<Attachment|null>(null);
+  const [uploading,setUploading]=useState(false);
   const [lvFrom, setLvFrom] = useState("2026-12-14");
   const [lvTo, setLvTo] = useState("2026-12-15");
   const [lvReason, setLvReason] = useState("");
@@ -46,8 +48,8 @@ export default function CrewAppPage() {
     setBusy(true);
     setNote(null);
     try {
-      await send("/api/crew/breakdown", { depot: ws.depot, crew_id: ws.member.id, issue: bdIssue, photo_name: bdPhoto });
-      setBdIssue("");
+      await send("/api/crew/breakdown", { depot: ws.depot, crew_id: ws.member.id, issue: bdIssue, attachment_id: bdPhoto?.id });
+      setBdIssue(""); setBdPhoto(null);
       setNote({ msg: `Breakdown sent to CCC (#3) & Depot job card opened for ${ws.member.bus}.` });
       reload();
     } catch (ex) {
@@ -152,10 +154,8 @@ export default function CrewAppPage() {
           <Card title="Report breakdown / incident">
             <form onSubmit={reportBreakdown} className="space-y-2.5">
               <input required value={bdIssue} onChange={(e) => setBdIssue(e.target.value)} placeholder="Describe mechanical fault or incident…" className="min-h-10 w-full rounded-xl border border-slate-200/90 bg-white px-3 text-[13px] text-slate-900 outline-none focus:border-blue-500" />
-              <div className="flex gap-2">
-                <input value={bdPhoto} onChange={(e) => setBdPhoto(e.target.value)} aria-label="Attachment name" className="min-h-10 flex-1 rounded-xl border border-slate-200/90 bg-white px-3 font-mono text-[12px] text-slate-900 outline-none focus:border-blue-500" />
-                <Btn type="submit" tone="danger" disabled={busy}><Wrench size={14} /> Send alert</Btn>
-              </div>
+              <AttachmentUpload purpose="breakdown" value={bdPhoto} onChange={setBdPhoto} onBusyChange={setUploading} imagesOnly/>
+              <Btn type="submit" tone="danger" disabled={busy || uploading}><Wrench size={14}/>Send breakdown report</Btn>
             </form>
           </Card>
 

@@ -418,6 +418,7 @@ class PhaseAMixin:
                     self.buses[t["bus_id"]]["active_trip_id"] = None
                 self._audit(by, "operator", "cancel_trip", trip_id, f"Cancelled trip on {t['route']}")
             elif action == "dispatch":
+                if self.buses.get(t["bus_id"],{}).get("inspection_hold"):raise ValueError("Vehicle is held after a failed pre-dispatch inspection")
                 if t["status"] in ("Completed", "Cancelled"):
                     raise ValueError(f"Cannot dispatch {t['status'].lower()} trip")
                 t["status"] = "Dispatched"
